@@ -1,0 +1,2520 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VisitCareSchedule v1.7 プロトタイプ（スマホ＆PC両対応）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f1f5f9;
+      --card: #ffffff;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --border: #cbd5e1;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --link: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      margin: 0;
+      padding: 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .page-wrapper {
+      min-height: 100vh;
+      width: 100%;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .phone-shell {
+      width: 100%;
+      max-width: 430px;
+      height: 790px;
+      background: var(--background);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.16);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .pc-shell {
+      width: 100%;
+      max-width: 1180px;
+      min-height: 760px;
+      background: var(--background);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.12);
+      overflow: hidden;
+      display: flex;
+      position: relative;
+    }
+    @media (max-width: 767px) {
+      .page-wrapper {
+        height: 100dvh;
+        min-height: 100dvh;
+        padding: 0;
+        gap: 0;
+        overflow: hidden;
+      }
+      .demo-bar {
+        border-radius: 0 !important;
+        border-left: none !important;
+        border-right: none !important;
+        border-top: none !important;
+        padding: 6px 10px !important;
+      }
+      #workspace-host {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        width: 100%;
+      }
+      .phone-shell {
+        max-width: 100%;
+        height: 100%;
+        flex: 1;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+      }
+      .pc-shell {
+        max-width: 100%;
+        min-height: 100%;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+        overflow-x: auto;
+      }
+    }
+    .scroll-thin {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+    }
+    .scroll-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
+    .timeline-grid {
+      position: relative;
+      height: 1152px; /* 48px/h x 24h */
+    }
+    .timeline-hour-row {
+      height: 48px;
+      border-top: 1px solid var(--border);
+      position: relative;
+    }
+    .timeline-half-line {
+      position: absolute;
+      top: 24px;
+      left: 52px;
+      right: 0;
+      border-top: 1px dashed var(--border);
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      backdrop-filter: blur(2px);
+    }
+    .modal-backdrop.sheet-mode {
+      align-items: flex-end;
+      padding: 0;
+    }
+    .modal-panel {
+      width: 100%;
+      max-width: 460px;
+      max-height: 88vh;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow-y: auto;
+      animation: popIn 0.16s ease-out;
+    }
+    .modal-backdrop.sheet-mode .modal-panel {
+      max-width: 430px;
+      border-radius: 20px 20px 0 0;
+    }
+    @keyframes popIn {
+      from { transform: translateY(16px); opacity: 0.5; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .chip-btn { transition: all 0.14s ease; }
+    .chip-btn:active { transform: scale(0.97); }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="page-wrapper">
+
+    <!-- Top Control Bar (Responsive: full on PC, compact collapsible bar on Mobile/DevTools) -->
+    <div class="demo-bar w-full max-w-[1180px] bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 flex flex-col gap-2 shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-xs shrink-0">VC</span>
+          <div class="min-w-0">
+            <div class="font-bold text-xs sm:text-sm leading-tight truncate">重度訪問介護 プロトタイプ（v1.7）</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] hidden md:block">開発ツールのデバイス切替・画面幅変更でスマホ⇔PCが自動切替されます</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <span id="viewport-badge" class="hidden sm:inline-block text-[10px] font-mono px-2 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]"></span>
+
+          <!-- Device Mode Switcher (visible on PC, or inside collapsible drawer on mobile) -->
+          <div class="hidden md:flex items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <button id="btn-mode-mobile" onclick="setDeviceMode('mobile')" class="chip-btn px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1">
+              📱 スマホ
+            </button>
+            <button id="btn-mode-pc" onclick="setDeviceMode('pc')" class="chip-btn px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1">
+              💻 PC管理
+            </button>
+          </div>
+
+          <button onclick="openLoginModal()" class="hidden md:inline-block chip-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]">
+            ID+PIN
+          </button>
+          <button onclick="resetDemo()" class="hidden md:inline-block chip-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:border-[var(--warning)]">
+            初期化
+          </button>
+
+          <!-- Mobile Compact Toggle -->
+          <button id="btn-mobile-drawer" onclick="toggleMobileDemoBar()" class="md:hidden chip-btn px-2.5 py-1 rounded-lg text-xs font-bold border border-[var(--border)] bg-[var(--background)]">
+            ⚙ ロール切替
+          </button>
+        </div>
+      </div>
+
+      <div id="demo-controls-body" class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
+        <span class="text-xs font-semibold text-[var(--muted-foreground)]">操作ロール:</span>
+        <div id="role-switcher" class="flex flex-wrap gap-1.5"></div>
+        <div class="flex md:hidden items-center gap-1.5 w-full pt-1.5 border-t border-[var(--border)]">
+          <button onclick="setDeviceMode(state.deviceMode==='mobile' ? 'pc' : 'mobile')" class="chip-btn px-2.5 py-1 rounded-lg text-xs font-bold border border-[var(--primary)] text-[var(--primary)] bg-[var(--background)]">
+            画面切替 (スマホ⇔PC)
+          </button>
+          <button onclick="openLoginModal()" class="chip-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)]">ID+PIN</button>
+          <button onclick="resetDemo()" class="chip-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)]">初期化</button>
+        </div>
+        <div class="ml-auto text-[11px] text-[var(--muted-foreground)] hidden lg:block">
+          💡 <strong>💻 PC</strong>で来週「前週コピー→割当→公開」→ <strong>📱 スマホ</strong>（田中）で確認！
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Render Host -->
+    <div id="workspace-host" class="w-full flex justify-center"></div>
+
+    <!-- Global Toast (with Undo) -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[90] w-[92%] max-w-[440px] pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Global Modal Host -->
+    <div id="modal-root"></div>
+  </div>
+
+  <script>
+    const TODAY = '2026-12-05';
+    const YESTERDAY = '2026-12-04';
+    const WEEK_THIS = { key: '2026-11-30', label: '今週（11/30〜12/6）', dates: ['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'] };
+    const WEEK_NEXT = { key: '2026-12-07', label: '来週（12/7〜12/13）', dates: ['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11','2026-12-12','2026-12-13'] };
+    const WEEKS = [WEEK_THIS, WEEK_NEXT];
+    const CURRENT_TIME_MIN = 11 * 60 + 20;
+    const PX_PER_HOUR = 48;
+
+    const SHIFT_PRESETS = [
+      { label: '10:00-16:00 (6h)', start: '10:00', end: '16:00' },
+      { label: '12:00-18:00 (6h)', start: '12:00', end: '18:00' },
+      { label: '13:00-21:00 (8h)', start: '13:00', end: '21:00' },
+      { label: '15:00-23:00 (8h)', start: '15:00', end: '23:00' },
+      { label: '22:00-翌09:00 (11h)', start: '22:00', end: '09:00' },
+    ];
+
+    const CANCEL_REASONS = ['他事業所へ支援依頼', '利用者様ご入院・体調不良', 'ご家族都合による中止', 'その他'];
+
+    const INITIAL_DATA = () => ({
+      deviceMode: (typeof window !== 'undefined' && window.innerWidth < 768) ? 'mobile' : 'pc',
+      mobileDemoOpen: false,
+      currentUserId: 'stf_nishimura',
+      activeTab: 'home',
+      scheduleView: 'day',
+      adminDayMode: 'kanban',
+      selectedDate: TODAY,
+      summaryPeriod: 'week',
+      kanbanFilter: 'all',
+      staffFilter: 'all',
+      viewerStaffId: 'stf_1',
+      pcTab: 'weekly',
+      pcWeekKey: WEEK_NEXT.key,
+      pcSelectedDate: '2026-12-07',
+      exportStart: '2026-12-01',
+      exportEnd: '2026-12-31',
+      exportIncludeCancelled: false,
+      undoStack: null,
+      triageIndex: 0,
+      showPins: {},
+      lastScrolledTimelineKey: null,
+
+      staff: [
+        { id: 'stf_nishimura', name: '西村', role: 'admin', title: '管理者', login_id: 'nishimura', pin: '1234', color: '#2563eb' },
+        { id: 'stf_nakagawa', name: '中川', role: 'admin', title: '管理者', login_id: 'nakagawa', pin: '5678', color: '#0284c7' },
+        { id: 'stf_1', name: '田中 花子', role: 'staff', title: 'ヘルパー', login_id: 'tanaka', pin: '2468', color: '#0d9488' },
+        { id: 'stf_2', name: '鈴木 一郎', role: 'staff', title: 'ヘルパー', login_id: 'suzuki', pin: '3579', color: '#d97706' },
+        { id: 'stf_3', name: '高橋 美咲', role: 'staff', title: 'ヘルパー', login_id: 'takahashi', pin: '8080', color: '#7c3aed' },
+      ],
+      schedules: [
+        { staff_id: 'stf_3', target_date: TODAY, work_status: 'absent', leave_type: 'full' },
+        { staff_id: 'stf_2', target_date: '2026-12-06', work_status: 'absent', leave_type: 'full' },
+        { staff_id: 'stf_1', target_date: '2026-12-02', work_status: 'absent', leave_type: 'am' },
+      ],
+      weeklyShifts: [
+        { week_start_date: WEEK_THIS.key, publish_status: 'published', published_at: '11/28 17:00', published_by: 'stf_nishimura' },
+        { week_start_date: WEEK_NEXT.key, publish_status: 'draft', published_at: null, published_by: null },
+      ],
+      weeklyConfirmations: [
+        { staff_id: 'stf_nishimura', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 09:00', has_unconfirmed_change: false },
+        { staff_id: 'stf_nakagawa', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 10:15', has_unconfirmed_change: false },
+        { staff_id: 'stf_1', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 18:20', has_unconfirmed_change: false },
+        { staff_id: 'stf_2', week_start_date: WEEK_THIS.key, confirmed_at: null, has_unconfirmed_change: false },
+        { staff_id: 'stf_3', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 19:00', has_unconfirmed_change: false },
+      ],
+      leaveRequests: [
+        { id: 'lr_1', staff_id: 'stf_2', start_date: '2026-12-08', end_date: '2026-12-08', leave_type: 'full', reason: '通院のためお休み希望', status: 'pending', reviewed_by: null, reviewed_at: null, created_at: '12/04 18:20' },
+        { id: 'lr_2', staff_id: 'stf_nakagawa', start_date: '2026-12-10', end_date: '2026-12-10', leave_type: 'am', reason: '午前私用（半休0.5・自己承認テスト）', status: 'pending', reviewed_by: null, reviewed_at: null, created_at: '12/05 08:30' },
+        { id: 'lr_3', staff_id: 'stf_3', start_date: TODAY, end_date: TODAY, leave_type: 'full', reason: '体調不良（発熱）', status: 'approved', reviewed_by: 'stf_nishimura', reviewed_at: '12/05 07:45', created_at: '12/05 07:30' },
+      ],
+      clients: [
+        { id: 'cli_1', name: '山田 太郎', area_tag: '本町', address: '大阪市中央区本町2-1-5', phone: '06-6000-1111', notes: 'マンション北側コインP利用。オートロック #1204。胃ろう・車椅子移動あり。' },
+        { id: 'cli_2', name: '伊藤 幸子', area_tag: '本町', address: '大阪市中央区本町3-4-12', phone: '06-6000-2222', notes: '玄関横キーボックス（4821）。入浴時リフト使用。' },
+        { id: 'cli_3', name: '渡辺 健二', area_tag: '新倉', address: '大阪市中央区新倉1-8-3', phone: '06-6000-3333', notes: '敷地内軽自動車スペース駐車可。2時間おきに体位変換。' },
+        { id: 'cli_4', name: '中村 節子', area_tag: '南町', address: '大阪市中央区南町4-2-9', phone: '06-6000-4444', notes: 'インターホン故障中、ドアノック3回で入室。夕食後服薬介助あり。' },
+        { id: 'cli_5', name: '小林 正雄', area_tag: '新倉', address: '大阪市中央区新倉2-5-11', phone: '06-6000-5555', notes: '夜間訪問（22:00〜翌9:00）は裏口チャイム使用。吸引器はベッド右横。' },
+        { id: 'cli_6', name: '加藤 文子', area_tag: '北浜', address: '大阪市中央区北浜1-3-8', phone: '06-6000-6666', notes: '1F管理人室で合鍵受取（要署名）。外出同行時は予備バッテリー持参。' },
+      ],
+      tasks: [
+        { id: 'tsk_w0', client_id: 'cli_1', staff_id: 'stf_1', previous_staff_id: null, visit_date: '2026-12-01', start_time: '10:00', end_time: '16:00', care_content: '身体介護・食事介助・見守り', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_w2', client_id: 'cli_3', staff_id: 'stf_3', previous_staff_id: null, visit_date: '2026-12-02', start_time: '13:00', end_time: '21:00', care_content: '食事介助・体位変換・見守り', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_w1', client_id: 'cli_2', staff_id: 'stf_1', previous_staff_id: null, visit_date: '2026-12-03', start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・家事援助', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_ext', client_id: 'cli_6', staff_id: 'stf_nakagawa', previous_staff_id: null, visit_date: '2026-12-03', start_time: '15:00', end_time: '23:00', care_content: '【北大阪事業所へ応援】夕方ケア・就寝準備', is_external_support: true, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_y1', client_id: 'cli_4', staff_id: 'stf_2', previous_staff_id: null, visit_date: YESTERDAY, start_time: '15:00', end_time: '23:00', care_content: '夕方ケア・夕食介助・就寝準備（完了押し忘れテスト）', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_y2', client_id: 'cli_5', staff_id: 'stf_1', previous_staff_id: null, visit_date: YESTERDAY, start_time: '22:00', end_time: '09:00', care_content: '夜間見守り・体位変換・排泄介助・モーニングケア', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_y3', client_id: 'cli_1', staff_id: 'stf_nishimura', previous_staff_id: null, visit_date: YESTERDAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・食事介助・外出同行', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_1', client_id: 'cli_1', staff_id: 'stf_nishimura', previous_staff_id: null, visit_date: TODAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・昼食介助・外出同行・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_2', client_id: 'cli_2', staff_id: 'stf_nakagawa', previous_staff_id: null, visit_date: TODAY, start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・家事援助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_3', client_id: 'cli_3', staff_id: 'stf_1', previous_staff_id: null, visit_date: TODAY, start_time: '13:00', end_time: '21:00', care_content: '食事介助・体位変換・排泄介助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_4', client_id: 'cli_4', staff_id: 'stf_2', previous_staff_id: null, visit_date: TODAY, start_time: '15:00', end_time: '23:00', care_content: '夕方ケア・夕食介助・就寝準備・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_c1', client_id: 'cli_6', staff_id: 'stf_nakagawa', previous_staff_id: null, visit_date: TODAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・外出同行', is_external_support: false, status: 'cancelled', cancel_reason: '他事業所へ支援依頼', is_modified: false },
+        { id: 'tsk_10', client_id: 'cli_5', staff_id: null, previous_staff_id: 'stf_3', visit_date: TODAY, start_time: '22:00', end_time: '09:00', care_content: '夜間見守り・体位変換・モーニングケア', is_external_support: false, status: 'unassigned', cancel_reason: '', is_modified: true },
+        { id: 'tsk_11', client_id: 'cli_6', staff_id: null, previous_staff_id: 'stf_3', visit_date: TODAY, start_time: '12:00', end_time: '18:00', care_content: '身体介護・家事援助・見守り', is_external_support: false, status: 'unassigned', cancel_reason: '', is_modified: true },
+        { id: 'tsk_w3', client_id: 'cli_5', staff_id: 'stf_1', previous_staff_id: null, visit_date: '2026-12-06', start_time: '22:00', end_time: '09:00', care_content: '夜間見守り・体位変換・モーニングケア', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_w4', client_id: 'cli_2', staff_id: 'stf_nishimura', previous_staff_id: null, visit_date: '2026-12-06', start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_nw1', client_id: 'cli_3', staff_id: 'stf_2', previous_staff_id: null, visit_date: '2026-12-08', start_time: '13:00', end_time: '21:00', care_content: '食事介助・体位変換（休み承認テスト用）', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+      ],
+    });
+
+    let state = INITIAL_DATA();
+
+    // ---------- Utility Functions ----------
+    function currentUser() { return state.staff.find(s => s.id === state.currentUserId); }
+    function isAdmin() { return currentUser().role === 'admin'; }
+    function getStaff(id) { return state.staff.find(s => s.id === id); }
+    function getClient(id) { return state.clients.find(c => c.id === id); }
+    function escapeHtml(s) {
+      if (s == null) return '';
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function toMin(hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+    function isOvernight(s, e) { return toMin(e) <= toMin(s); }
+    function durationMinutes(s, e) {
+      const sm = toMin(s), em = toMin(e);
+      return em <= sm ? (1440 - sm) + em : em - sm;
+    }
+    function formatTimeRange(s, e) { return isOvernight(s, e) ? `${s}〜翌${e}` : `${s}〜${e}`; }
+    function formatHours(min) {
+      const h = Math.round((min / 60) * 100) / 100;
+      return `${h.toFixed(h % 1 === 0 ? 1 : 2)}h`;
+    }
+    function addDaysIso(iso, delta) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    }
+    function formatDateJP(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return `${m}/${d}(${['日','月','火','水','木','金','土'][dt.getDay()]})`;
+    }
+    function nowTimeStr() {
+      const d = new Date();
+      return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    }
+    function expandDateRange(s, e) {
+      const res = [];
+      let cur = s, guard = 0;
+      while (cur <= e && guard < 31) { res.push(cur); cur = addDaysIso(cur, 1); guard++; }
+      return res;
+    }
+    function getWeekObjForDate(iso) {
+      return WEEKS.find(w => w.dates.includes(iso)) || WEEK_THIS;
+    }
+    function getWeeklyShift(weekKey) {
+      let ws = state.weeklyShifts.find(w => w.week_start_date === weekKey);
+      if (!ws) {
+        ws = { week_start_date: weekKey, publish_status: 'draft', published_at: null, published_by: null };
+        state.weeklyShifts.push(ws);
+      }
+      return ws;
+    }
+    function isWeekPublished(weekKey) {
+      return getWeeklyShift(weekKey).publish_status === 'published';
+    }
+    function getWeeklyConf(staffId, weekKey) {
+      let rec = state.weeklyConfirmations.find(c => c.staff_id === staffId && c.week_start_date === weekKey);
+      if (!rec) {
+        rec = { staff_id: staffId, week_start_date: weekKey, confirmed_at: null, has_unconfirmed_change: false };
+        state.weeklyConfirmations.push(rec);
+      }
+      return rec;
+    }
+    function getScheduleRec(staffId, date) {
+      let rec = state.schedules.find(s => s.staff_id === staffId && s.target_date === date);
+      if (!rec) {
+        rec = { staff_id: staffId, target_date: date, work_status: 'working', leave_type: 'none' };
+        state.schedules.push(rec);
+      }
+      return rec;
+    }
+    function isStaffAbsent(staffId, date) {
+      if (!staffId) return false;
+      const rec = state.schedules.find(s => s.staff_id === staffId && s.target_date === date);
+      return rec ? rec.work_status === 'absent' : false;
+    }
+    function leaveTypeLabel(lt) {
+      if (lt === 'am') return '午前休(0.5日)';
+      if (lt === 'pm') return '午後休(0.5日)';
+      if (lt === 'full') return '終日休(1.0日)';
+      return '出勤';
+    }
+
+    // ---------- Metrics: Hours & Leave Days ----------
+    function calcSummary(period, staffId = null) {
+      const inPeriodDate = (iso) => period === 'week' ? WEEK_THIS.dates.includes(iso) : iso.startsWith('2026-12-');
+      let plannedMin = 0, actualMin = 0, leaveDays = 0;
+      state.tasks.forEach(t => {
+        if (!inPeriodDate(t.visit_date) || t.status === 'cancelled') return;
+        if (staffId && t.staff_id !== staffId) return;
+        const dur = durationMinutes(t.start_time, t.end_time);
+        if (t.status === 'assigned') plannedMin += dur;
+        else if (t.status === 'completed') actualMin += dur;
+      });
+      state.schedules.forEach(sc => {
+        if (!inPeriodDate(sc.target_date) || sc.work_status !== 'absent') return;
+        if (staffId && sc.staff_id !== staffId) return;
+        if (sc.leave_type === 'am' || sc.leave_type === 'pm') leaveDays += 0.5;
+        else leaveDays += 1.0;
+      });
+      return { plannedMin, actualMin, leaveDays };
+    }
+
+    function calcStaffDayAndWeekHours(staffId, date) {
+      const wk = getWeekObjForDate(date);
+      let dayMin = 0, weekMin = 0;
+      state.tasks.forEach(t => {
+        if (t.staff_id !== staffId || t.status === 'cancelled') return;
+        const dur = durationMinutes(t.start_time, t.end_time);
+        if (t.visit_date === date) dayMin += dur;
+        if (wk.dates.includes(t.visit_date)) weekMin += dur;
+      });
+      return { dayMin, weekMin };
+    }
+
+    // ---------- Weekly Change Trigger (v1.7) ----------
+    function notifyWeeklyShiftChange(staffId, visitDate) {
+      if (!staffId || visitDate < TODAY) return;
+      const wk = getWeekObjForDate(visitDate);
+      if (!isWeekPublished(wk.key)) return;
+      const conf = getWeeklyConf(staffId, wk.key);
+      if (conf.confirmed_at) {
+        conf.has_unconfirmed_change = true;
+      }
+    }
+
+    // ---------- Undo & Toast ----------
+    function saveUndo(label) {
+      state.undoStack = {
+        label,
+        tasks: JSON.parse(JSON.stringify(state.tasks)),
+        schedules: JSON.parse(JSON.stringify(state.schedules)),
+        leaveRequests: JSON.parse(JSON.stringify(state.leaveRequests)),
+        weeklyShifts: JSON.parse(JSON.stringify(state.weeklyShifts)),
+        weeklyConfirmations: JSON.parse(JSON.stringify(state.weeklyConfirmations)),
+      };
+    }
+    function executeUndo() {
+      if (!state.undoStack) return;
+      const u = state.undoStack;
+      state.tasks = u.tasks;
+      state.schedules = u.schedules;
+      state.leaveRequests = u.leaveRequests;
+      state.weeklyShifts = u.weeklyShifts;
+      state.weeklyConfirmations = u.weeklyConfirmations;
+      state.undoStack = null;
+      render();
+      showToast(`「${u.label}」を元に戻しました`, false);
+    }
+
+    let toastTimer = null;
+    function showToast(msg, withUndo = false, isError = false) {
+      const c = document.getElementById('toast-container');
+      c.innerHTML = '';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-xl px-3.5 py-2.5 shadow-xl border flex items-center justify-between gap-2 text-xs font-medium ${
+        isError ? 'bg-[var(--error)] text-white border-[var(--error)]' : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]'
+      }`;
+      el.innerHTML = `
+        <span class="leading-snug">${escapeHtml(msg)}</span>
+        ${withUndo ? `<button onclick="executeUndo()" class="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">元に戻す</button>` : ''}
+      `;
+      c.appendChild(el);
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { c.innerHTML = ''; }, withUndo ? 7000 : 3400);
+    }
+
+    // ---------- Candidate Evaluation ----------
+    function taskIntervalOnBaseDate(t, baseDate) {
+      const s = toMin(t.start_time), e = toMin(t.end_time);
+      const endAbs = e <= s ? e + 1440 : e;
+      if (t.visit_date === baseDate) return [s, endAbs];
+      if (t.visit_date === addDaysIso(baseDate, -1) && e <= s) return [s - 1440, e];
+      if (t.visit_date === addDaysIso(baseDate, 1)) return [s + 1440, endAbs + 1440];
+      return null;
+    }
+
+    function evaluateCandidates(task) {
+      const targetClient = getClient(task.client_id);
+      const [tStart, tEnd] = taskIntervalOnBaseDate(task, task.visit_date);
+      const prevDate = addDaysIso(task.visit_date, -1);
+      const nextDate = addDaysIso(task.visit_date, 1);
+
+      return state.staff.map(st => {
+        const absent = isStaffAbsent(st.id, task.visit_date);
+        const nearby = state.tasks.filter(t =>
+          t.staff_id === st.id && t.id !== task.id && t.status !== 'cancelled' &&
+          (t.visit_date === task.visit_date || t.visit_date === prevDate || t.visit_date === nextDate)
+        );
+        const intervals = nearby.map(t => ({ task: t, iv: taskIntervalOnBaseDate(t, task.visit_date) })).filter(x => x.iv).sort((a,b) => a.iv[0] - b.iv[0]);
+        const overlap = intervals.some(x => x.iv[0] < tEnd && x.iv[1] > tStart);
+        const dayCount = state.tasks.filter(t => t.visit_date === task.visit_date && t.staff_id === st.id && t.id !== task.id && t.status !== 'cancelled').length;
+        const hrs = calcStaffDayAndWeekHours(st.id, task.visit_date);
+
+        let prevItem = null, nextItem = null;
+        for (const x of intervals) {
+          if (x.iv[1] <= tStart && x.iv[1] >= 0) prevItem = x.task;
+          if (!nextItem && x.iv[0] >= tEnd && x.iv[0] <= 1440) nextItem = x.task;
+        }
+        const prevArea = prevItem ? getClient(prevItem.client_id).area_tag : null;
+        const nextArea = nextItem ? getClient(nextItem.client_id).area_tag : null;
+        const sameArea = Boolean(targetClient && (prevArea === targetClient.area_tag || nextArea === targetClient.area_tag));
+
+        let status = 'free';
+        if (absent) status = 'absent';
+        else if (overlap) status = 'busy';
+
+        return { staff: st, status, count: dayCount, dayMin: hrs.dayMin, weekMin: hrs.weekMin, prevTask: prevItem, nextTask: nextItem, prevArea, nextArea, sameArea };
+      }).sort((a, b) => {
+        const ord = { free: 0, busy: 1, absent: 2 };
+        if (ord[a.status] !== ord[b.status]) return ord[a.status] - ord[b.status];
+        if (a.sameArea !== b.sameArea) return a.sameArea ? -1 : 1;
+        return a.count - b.count;
+      });
+    }
+
+    // ---------- Core Actions ----------
+    function setDeviceMode(mode) {
+      state.deviceMode = mode;
+      state.lastScrolledTimelineKey = null;
+      closeModal();
+      render();
+    }
+    function switchUser(id) {
+      state.currentUserId = id;
+      state.viewerStaffId = id;
+      state.mobileDemoOpen = false;
+      state.lastScrolledTimelineKey = null;
+      if (!isAdmin() && state.activeTab === 'staff') state.activeTab = 'home';
+      closeModal();
+      render();
+      const u = currentUser();
+      showToast(`${u.name}（${u.role === 'admin' ? '管理者' : '一般スタッフ'}）に切り替えました`);
+    }
+    function resetDemo() {
+      const m = state.deviceMode;
+      state = INITIAL_DATA();
+      state.deviceMode = m;
+      closeModal();
+      render();
+      showToast('デモデータを初期状態に戻しました');
+    }
+
+    function copyPreviousWeek(targetWeekKey) {
+      if (!isAdmin()) return;
+      const targetWk = WEEKS.find(w => w.key === targetWeekKey);
+      const prevIdx = WEEKS.findIndex(w => w.key === targetWeekKey) - 1;
+      if (!targetWk || prevIdx < 0) {
+        showToast('コピー元の前週データがありません', false, true);
+        return;
+      }
+      const sourceWk = WEEKS[prevIdx];
+      const sourceTasks = state.tasks.filter(t =>
+        sourceWk.dates.includes(t.visit_date) &&
+        t.status !== 'cancelled' &&
+        !t.is_external_support
+      );
+      if (sourceTasks.length === 0) {
+        showToast('前週にコピー対象の訪問枠がありません', false, true);
+        return;
+      }
+
+      saveUndo('前週シフト一括コピー');
+      let created = 0;
+      const excludedExt = state.tasks.filter(t => sourceWk.dates.includes(t.visit_date) && t.is_external_support).length;
+      const excludedCan = state.tasks.filter(t => sourceWk.dates.includes(t.visit_date) && t.status === 'cancelled').length;
+
+      sourceTasks.forEach((st, idx) => {
+        const newDate = addDaysIso(st.visit_date, 7);
+        state.tasks.push({
+          id: `tsk_cp_${Date.now()}_${idx}`,
+          client_id: st.client_id,
+          staff_id: null,
+          previous_staff_id: null,
+          visit_date: newDate,
+          start_time: st.start_time,
+          end_time: st.end_time,
+          care_content: st.care_content,
+          is_external_support: false,
+          status: 'unassigned',
+          cancel_reason: '',
+          is_modified: false,
+        });
+        created++;
+      });
+
+      render();
+      showToast(`前週から ${created} 件を担当者空白でコピーしました（他事業所支援 ${excludedExt}件・キャンセル ${excludedCan}件は自動除外）`, true);
+    }
+
+    function publishWeeklyShift(weekKey) {
+      if (!isAdmin()) return;
+      const ws = getWeeklyShift(weekKey);
+      if (ws.publish_status === 'published') return;
+      saveUndo('週シフト公開');
+      ws.publish_status = 'published';
+      ws.published_at = `12/05 ${nowTimeStr()}`;
+      ws.published_by = state.currentUserId;
+      render();
+      const wk = WEEKS.find(w => w.key === weekKey);
+      showToast(`${wk ? wk.label : weekKey} のシフトを公開しました！スタッフのスマホに公開通知が表示されます`, true);
+    }
+
+    function confirmWeeklyShift(weekKey) {
+      const conf = getWeeklyConf(state.currentUserId, weekKey);
+      conf.confirmed_at = `12/05 ${nowTimeStr()}`;
+      conf.has_unconfirmed_change = false;
+      render();
+      const wk = WEEKS.find(w => w.key === weekKey);
+      showToast(`${wk ? wk.label : weekKey} のシフトを確認済にしました`);
+    }
+
+    function validateAssignment(staffId, visitDate) {
+      if (staffId && isStaffAbsent(staffId, visitDate)) {
+        const st = getStaff(staffId);
+        return { ok: false, message: `400 Bad Request: ${st ? st.name : '対象職員'}は${formatDateJP(visitDate)}が「休暇」のため割当不可です。` };
+      }
+      return { ok: true };
+    }
+
+    function assignTaskToStaff(taskId, newStaffId, fromTriage = false) {
+      if (!isAdmin()) return;
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const val = validateAssignment(newStaffId, task.visit_date);
+      if (!val.ok) { showToast(val.message, false, true); return; }
+
+      saveUndo('担当者の変更');
+      const oldStaff = task.staff_id;
+      task.staff_id = newStaffId || null;
+      if (task.status !== 'completed' && task.status !== 'cancelled') {
+        task.status = newStaffId ? 'assigned' : 'unassigned';
+      }
+      if (isWeekPublished(getWeekObjForDate(task.visit_date).key)) {
+        task.is_modified = true;
+      }
+      if (oldStaff && oldStaff !== newStaffId) notifyWeeklyShiftChange(oldStaff, task.visit_date);
+      if (newStaffId && newStaffId !== oldStaff) notifyWeeklyShiftChange(newStaffId, task.visit_date);
+
+      const stName = newStaffId ? getStaff(newStaffId).name : '未割り当て';
+      if (fromTriage) {
+        const rem = getUnassignedForWeek(state.deviceMode === 'pc' ? state.pcWeekKey : WEEK_THIS.key);
+        if (rem.length === 0) {
+          closeModal(); render();
+          showToast(`未割り当てタスクをすべて振り分けました！（最後: ${stName}）`, true);
+        } else {
+          state.triageIndex = Math.min(state.triageIndex, rem.length - 1);
+          render(); openTriageModal(state.deviceMode === 'pc' ? state.pcWeekKey : WEEK_THIS.key);
+          showToast(`${stName} に割り当てました`, true);
+        }
+      } else {
+        closeModal(); render();
+        showToast(`担当を「${stName}」に変更しました`, true);
+      }
+    }
+
+    function toggleTaskComplete(taskId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task || task.status === 'cancelled') return;
+      if (!isAdmin() && task.staff_id !== state.currentUserId) return;
+      if (task.status === 'completed') {
+        task.status = task.staff_id ? 'assigned' : 'unassigned';
+        showToast('「訪問予定（未完了）」に戻しました');
+      } else {
+        task.status = 'completed';
+        showToast('訪問完了を記録しました ✓');
+      }
+      render();
+    }
+
+    function openCancelReasonModal(taskId) {
+      if (!isAdmin()) return;
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      if (task.status === 'cancelled') {
+        saveUndo('キャンセル解除');
+        task.status = task.staff_id ? 'assigned' : 'unassigned';
+        task.cancel_reason = '';
+        if (isWeekPublished(getWeekObjForDate(task.visit_date).key)) task.is_modified = true;
+        if (task.staff_id) notifyWeeklyShiftChange(task.staff_id, task.visit_date);
+        render();
+        showToast('キャンセルを解除して予定に戻しました', true);
+        return;
+      }
+      const cli = getClient(task.client_id);
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-sm">訪問のキャンセル（理由記録）</div>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg text-xs border border-[var(--border)]">✕</button>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">
+              ${formatDateJP(task.visit_date)} ${formatTimeRange(task.start_time, task.end_time)} / <strong>${escapeHtml(cli.name)} 様</strong>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="font-semibold">理由を選択（1タップ）</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${CANCEL_REASONS.map(r => `
+                  <button type="button" onclick="document.getElementById('cancel-reason-input').value='${r}'" class="chip-btn px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]">${r}</button>
+                `).join('')}
+              </div>
+              <input id="cancel-reason-input" type="text" value="他事業所へ支援依頼" placeholder="キャンセル理由を入力" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button onclick="closeModal()" class="chip-btn flex-1 py-2 rounded-xl border border-[var(--border)] text-xs font-bold">戻る</button>
+              <button onclick="executeCancelTask('${task.id}')" class="chip-btn flex-1 py-2 rounded-xl bg-[var(--warning)] text-white text-xs font-bold">キャンセル確定</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function executeCancelTask(taskId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const reason = document.getElementById('cancel-reason-input').value.trim() || 'キャンセル';
+      saveUndo('訪問キャンセル');
+      task.status = 'cancelled';
+      task.cancel_reason = reason;
+      if (isWeekPublished(getWeekObjForDate(task.visit_date).key)) task.is_modified = true;
+      if (task.staff_id) notifyWeeklyShiftChange(task.staff_id, task.visit_date);
+      closeModal();
+      render();
+      showToast(`キャンセルにしました（理由: ${reason}）`, true);
+    }
+
+    function confirmDeleteTask(taskId) {
+      if (!isAdmin()) return;
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const cli = getClient(task.client_id);
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="font-bold text-sm text-[var(--error)]">🗑 誤作成タスクの完全削除</div>
+            <div class="text-xs space-y-1.5">
+              <p><strong>${formatDateJP(task.visit_date)} ${formatTimeRange(task.start_time, task.end_time)} / ${escapeHtml(cli.name)} 様</strong> を一覧から完全に削除します。</p>
+              <p class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--error)] text-[var(--error)] font-medium">
+                ⚠️ 中止履歴や他事業所支援の記録を残したい場合は「削除」ではなく「キャンセル」を使用してください。
+              </p>
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button onclick="closeModal()" class="chip-btn flex-1 py-2 rounded-xl border border-[var(--border)] text-xs font-bold">戻る</button>
+              <button onclick="deleteTask('${task.id}')" class="chip-btn flex-1 py-2 rounded-xl bg-[var(--error)] text-white text-xs font-bold">完全に削除する</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function deleteTask(taskId) {
+      if (!isAdmin()) return;
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      saveUndo('誤作成タスク削除');
+      if (task.staff_id) notifyWeeklyShiftChange(task.staff_id, task.visit_date);
+      state.tasks = state.tasks.filter(t => t.id !== taskId);
+      closeModal(); render();
+      showToast('誤作成した予定を削除しました', true);
+    }
+
+    // ---------- Leave Requests & Absence ----------
+    function submitLeaveRequest(e) {
+      e.preventDefault();
+      const leave_type = document.getElementById('lr-type').value;
+      const start_date = document.getElementById('lr-start').value;
+      const end_date = leave_type === 'full' ? (document.getElementById('lr-end').value || start_date) : start_date;
+      const reason = document.getElementById('lr-reason').value.trim() || '休み希望';
+      if (end_date < start_date) { showToast('終了日は開始日以降を指定してください', false, true); return; }
+      state.leaveRequests.unshift({
+        id: 'lr_' + Date.now(),
+        staff_id: state.currentUserId,
+        start_date, end_date, leave_type, reason,
+        status: 'pending', reviewed_by: null, reviewed_at: null,
+        created_at: `12/05 ${nowTimeStr()}`,
+      });
+      closeModal(); render();
+      showToast('休み申請を送信しました（承認待ち）');
+    }
+
+    function openApproveLeaveModal(lrId) {
+      if (!isAdmin()) return;
+      const lr = state.leaveRequests.find(x => x.id === lrId);
+      if (!lr) return;
+      const st = getStaff(lr.staff_id);
+      const dates = expandDateRange(lr.start_date, lr.end_date);
+      const affected = state.tasks.filter(t => dates.includes(t.visit_date) && t.staff_id === lr.staff_id && t.status === 'assigned');
+      const isSelf = lr.staff_id === state.currentUserId;
+
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="font-bold text-sm">休み申請の承認確認${isSelf ? '（自己承認）' : ''}</div>
+            <div class="text-xs space-y-1.5">
+              <p><strong>${escapeHtml(st.name)}</strong> の申請（${formatDateJP(lr.start_date)}${lr.start_date !== lr.end_date ? '〜'+formatDateJP(lr.end_date) : ''} / ${leaveTypeLabel(lr.leave_type)}）を承認します。</p>
+              <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+                <div>対象日の勤務ステータスが休暇に更新され、予実サマリーの休暇日数に自動反映されます。</div>
+                ${affected.length > 0 ? `<div class="text-[var(--error)] font-bold">対象期間内の未完了タスク ${affected.length} 件を一括で「未割り当て」へ解除します。</div>` : `<div class="text-[var(--muted-foreground)]">対象期間に未完了タスクはありません。</div>`}
+              </div>
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button onclick="closeModal()" class="chip-btn flex-1 py-2 rounded-xl border border-[var(--border)] text-xs font-bold">キャンセル</button>
+              <button onclick="approveLeaveRequest('${lr.id}')" class="chip-btn flex-1 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold">承認して反映</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function approveLeaveRequest(lrId) {
+      if (!isAdmin()) return;
+      const lr = state.leaveRequests.find(x => x.id === lrId);
+      if (!lr) return;
+      const st = getStaff(lr.staff_id);
+      saveUndo(`${st.name}の休み承認`);
+      lr.status = 'approved';
+      lr.reviewed_by = state.currentUserId;
+      lr.reviewed_at = `12/05 ${nowTimeStr()}`;
+      const dates = expandDateRange(lr.start_date, lr.end_date);
+      let released = 0;
+      dates.forEach(d => {
+        const sc = getScheduleRec(lr.staff_id, d);
+        sc.work_status = 'absent';
+        sc.leave_type = lr.leave_type;
+        state.tasks.forEach(t => {
+          if (t.visit_date === d && t.staff_id === lr.staff_id && t.status === 'assigned') {
+            t.previous_staff_id = lr.staff_id;
+            t.staff_id = null;
+            t.status = 'unassigned';
+            t.is_modified = true;
+            released++;
+          }
+        });
+      });
+      closeModal(); render();
+      showToast(`${st.name}の休みを承認しました（${leaveTypeLabel(lr.leave_type)}${released > 0 ? `・未完了${released}件を未割当解除` : ''}）`, true);
+    }
+
+    function rejectLeaveRequest(lrId) {
+      if (!isAdmin()) return;
+      const lr = state.leaveRequests.find(x => x.id === lrId);
+      if (!lr) return;
+      lr.status = 'rejected';
+      lr.reviewed_by = state.currentUserId;
+      lr.reviewed_at = `12/05 ${nowTimeStr()}`;
+      render();
+      showToast('休み申請を却下しました');
+    }
+
+    function toggleStaffWorkStatus(staffId, date) {
+      if (!isAdmin()) return;
+      const sc = getScheduleRec(staffId, date);
+      const st = getStaff(staffId);
+      if (sc.work_status === 'working') {
+        const aff = state.tasks.filter(t => t.visit_date === date && t.staff_id === staffId && t.status === 'assigned');
+        document.getElementById('modal-root').innerHTML = `
+          <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+            <div class="modal-panel p-4 space-y-3">
+              <div class="font-bold text-sm text-[var(--error)]">⚠️ 休暇（欠勤）への直接変更</div>
+              <div class="text-xs space-y-1.5">
+                <p><strong>${escapeHtml(st.name)}</strong> の ${formatDateJP(date)} を休暇に変更します。</p>
+                <p class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">未完了タスク <strong>${aff.length} 件</strong> が一括で「未割り当て」に解除されます。</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="closeModal()" class="chip-btn flex-1 py-2 rounded-xl border border-[var(--border)] text-xs font-bold">キャンセル</button>
+                <button onclick="executeAbsenceRelease('${staffId}','${date}')" class="chip-btn flex-1 py-2 rounded-xl bg-[var(--error)] text-white text-xs font-bold">休暇にして解除</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        sc.work_status = 'working';
+        sc.leave_type = 'none';
+        render();
+        showToast(`${st.name} の ${formatDateJP(date)} を「出勤」に戻しました`);
+      }
+    }
+
+    function executeAbsenceRelease(staffId, date) {
+      const st = getStaff(staffId);
+      saveUndo(`${st.name}の欠勤解除`);
+      const sc = getScheduleRec(staffId, date);
+      sc.work_status = 'absent';
+      sc.leave_type = 'full';
+      let cnt = 0;
+      state.tasks.forEach(t => {
+        if (t.visit_date === date && t.staff_id === staffId && t.status === 'assigned') {
+          t.previous_staff_id = staffId;
+          t.staff_id = null;
+          t.status = 'unassigned';
+          t.is_modified = true;
+          cnt++;
+        }
+      });
+      closeModal(); render();
+      showToast(`${st.name}を休暇に設定し、未完了${cnt}件を未割り当てに解除しました`, true);
+    }
+
+    // ---------- CSV / TSV Export (v1.7) ----------
+    function getExportRows() {
+      return state.tasks
+        .filter(t => t.visit_date >= state.exportStart && t.visit_date <= state.exportEnd)
+        .filter(t => state.exportIncludeCancelled || t.status !== 'cancelled')
+        .filter(t => t.staff_id !== null)
+        .sort((a, b) => a.visit_date.localeCompare(b.visit_date) || a.start_time.localeCompare(b.start_time))
+        .map(t => {
+          const st = getStaff(t.staff_id);
+          const cli = getClient(t.client_id);
+          const hrs = (durationMinutes(t.start_time, t.end_time) / 60).toFixed(2);
+          return {
+            staffName: st ? st.name : '',
+            loginId: st ? st.login_id : '',
+            visitDate: t.visit_date,
+            startTime: t.start_time,
+            endTime: isOvernight(t.start_time, t.end_time) ? `翌${t.end_time}` : t.end_time,
+            hours: t.status === 'cancelled' ? '0.00' : hrs,
+            clientName: cli ? cli.name : '',
+            supportType: t.is_external_support ? '他事業所支援' : '通常',
+            status: t.status === 'completed' ? '完了' : t.status === 'cancelled' ? 'キャンセル' : '未完了',
+            cancelReason: t.cancel_reason || '',
+          };
+        });
+    }
+
+    function buildDelimited(sep) {
+      const header = ['職員名','ログインID','訪問日','開始時間','終了時間','稼働時間(h)','訪問先','支援区分','ステータス','キャンセル理由'];
+      const rows = getExportRows().map(r => [r.staffName, r.loginId, r.visitDate, r.startTime, r.endTime, r.hours, r.clientName, r.supportType, r.status, r.cancelReason]);
+      const esc = (v) => sep === ',' ? `"${String(v).replace(/"/g, '""')}"` : String(v).replace(/\t/g, ' ');
+      return [header.map(esc).join(sep), ...rows.map(r => r.map(esc).join(sep))].join('\r\n');
+    }
+
+    function downloadCSV() {
+      const content = '\uFEFF' + buildDelimited(',');
+      const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `visit_hours_${state.exportStart}_${state.exportEnd}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('UTF-8（BOM付）CSVをダウンロードしました');
+    }
+
+    function copyTSV() {
+      const content = buildDelimited('\t');
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(content).then(() => showToast('TSVをクリップボードにコピーしました（Excelへそのまま貼り付け可）'));
+      } else {
+        showToast('TSV生成完了（ブラウザのクリップボード制限のためCSVをご利用ください）');
+      }
+    }
+
+    // ---------- Helpers for Alerts ----------
+    function getUnassignedForWeek(weekKey) {
+      const wk = WEEKS.find(w => w.key === weekKey) || WEEK_THIS;
+      return state.tasks
+        .filter(t => wk.dates.includes(t.visit_date) && t.status === 'unassigned')
+        .sort((a,b) => a.visit_date.localeCompare(b.visit_date) || toMin(a.start_time) - toMin(b.start_time));
+    }
+    function getUnassignedToday() {
+      return state.tasks.filter(t => t.visit_date === TODAY && t.status === 'unassigned').sort((a,b) => toMin(a.start_time) - toMin(b.start_time));
+    }
+    function getYesterdayIncomplete() {
+      return state.tasks.filter(t => t.visit_date < TODAY && t.status !== 'completed' && t.status !== 'cancelled' && (isAdmin() || t.staff_id === state.currentUserId));
+    }
+    function getPendingLeaveCount() { return state.leaveRequests.filter(r => r.status === 'pending').length; }
+
+    // =========================================================================
+    //  PC MANAGEMENT VIEW (v1.7)
+    // =========================================================================
+    function renderPCApp() {
+      const u = currentUser();
+      const pendingLeave = getPendingLeaveCount();
+
+      if (!isAdmin()) {
+        return `
+          <div class="pc-shell flex-col items-center justify-center p-10 text-center gap-4">
+            <div class="text-4xl">💻</div>
+            <div class="font-bold text-base">PC管理画面は管理者（西村・中川）向けの画面です</div>
+            <div class="text-xs text-[var(--muted-foreground)] max-w-md">
+              一般スタッフ（${escapeHtml(u.name)}）は主に「📱 スマホ画面」から予定閲覧・訪問完了・休み申請を行います。<br/>
+              PC管理画面を確認するには管理者に切り替えてください。
+            </div>
+            <div class="flex gap-2">
+              <button onclick="switchUser('stf_nishimura')" class="chip-btn px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">管理者「西村」でPC画面を見る</button>
+              <button onclick="setDeviceMode('mobile')" class="chip-btn px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs font-bold">📱 ${escapeHtml(u.name)}のスマホ画面へ</button>
+            </div>
+          </div>
+        `;
+      }
+
+      const sideItems = [
+        { id: 'weekly', label: '週次シフト作成・管理', icon: '📅' },
+        { id: 'dashboard', label: 'ダッシュボード（予実）', icon: '📊' },
+        { id: 'leave', label: '休み申請・承認', icon: '📝', badge: pendingLeave },
+        { id: 'export', label: '実績 CSV / TSV 出力', icon: '📥' },
+        { id: 'masters', label: '訪問先・スタッフ管理', icon: '👥' },
+      ];
+
+      let contentHtml = '';
+      if (state.pcTab === 'weekly') contentHtml = renderPCWeeklyBoard();
+      else if (state.pcTab === 'dashboard') contentHtml = renderPCDashboard();
+      else if (state.pcTab === 'leave') contentHtml = renderPCLeaveView();
+      else if (state.pcTab === 'export') contentHtml = renderPCExportView();
+      else if (state.pcTab === 'masters') contentHtml = renderPCMastersView();
+
+      return `
+        <div class="pc-shell">
+          <aside class="w-[220px] shrink-0 bg-[var(--card)] border-r border-[var(--border)] p-3.5 flex flex-col justify-between gap-4">
+            <div class="space-y-4">
+              <div class="px-2 py-1">
+                <div class="font-bold text-sm">さくら重度訪問介護</div>
+                <div class="text-[11px] text-[var(--muted-foreground)]">PC管理コンソール</div>
+              </div>
+              <nav class="space-y-1">
+                ${sideItems.map(it => {
+                  const active = state.pcTab === it.id;
+                  return `
+                    <button onclick="setPCTab('${it.id}')" class="w-full px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between transition ${
+                      active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--background)] text-[var(--foreground)]'
+                    }">
+                      <span class="flex items-center gap-2"><span>${it.icon}</span><span>${it.label}</span></span>
+                      ${it.badge ? `<span class="px-1.5 py-0.5 rounded-full bg-[var(--warning)] text-white text-[10px]">${it.badge}</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </nav>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0" style="background:${u.color}">${escapeHtml(u.name.slice(0,1))}</span>
+              <div class="min-w-0 text-xs">
+                <div class="font-bold truncate">${escapeHtml(u.name)}</div>
+                <div class="text-[10px] text-[var(--muted-foreground)]">管理者ログイン中</div>
+              </div>
+            </div>
+          </aside>
+
+          <section class="flex-1 min-w-0 p-5 scroll-thin max-h-[820px]">
+            ${contentHtml}
+          </section>
+        </div>
+      `;
+    }
+
+    function setPCTab(t) { state.pcTab = t; render(); }
+    function setSummaryPeriod(p) { state.summaryPeriod = p; render(); }
+    function setPCWeek(wkKey) {
+      state.pcWeekKey = wkKey;
+      const wk = WEEKS.find(w => w.key === wkKey);
+      if (wk) state.pcSelectedDate = wk.dates.includes(TODAY) ? TODAY : wk.dates[0];
+      render();
+    }
+
+    function renderPCWeeklyBoard() {
+      const wk = WEEKS.find(w => w.key === state.pcWeekKey) || WEEK_THIS;
+      const ws = getWeeklyShift(wk.key);
+      const published = ws.publish_status === 'published';
+      const unassignedInWeek = getUnassignedForWeek(wk.key);
+      const dayTasks = state.tasks.filter(t => t.visit_date === state.pcSelectedDate).sort((a,b) => toMin(a.start_time) - toMin(b.start_time));
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h1 class="text-base font-bold">週次シフト作成・管理</h1>
+              <div class="flex p-0.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-bold">
+                ${WEEKS.map(w => `
+                  <button onclick="setPCWeek('${w.key}')" class="px-3 py-1 rounded-lg ${state.pcWeekKey === w.key ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">
+                    ${w.label}
+                  </button>
+                `).join('')}
+              </div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${published ? 'bg-[var(--success)] text-white' : 'bg-[var(--warning)] text-white'}">
+                ${published ? `公開済 (${ws.published_at})` : '作成中 (draft・スタッフ非公開)'}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              ${wk.key === WEEK_NEXT.key ? `
+                <button onclick="copyPreviousWeek('${wk.key}')" class="chip-btn px-3 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] text-xs font-bold">
+                  📋 前週シフトをコピー（担当者空白）
+                </button>
+              ` : ''}
+              ${!published ? `
+                <button onclick="publishWeeklyShift('${wk.key}')" class="chip-btn px-3.5 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold">
+                  📢 この週のシフトを公開する
+                </button>
+              ` : ''}
+              <button onclick="openTaskFormModal(null, '${state.pcSelectedDate}')" class="chip-btn px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">
+                ＋ タスク個別追加
+              </button>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-x-auto">
+            <table class="w-full text-center border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-[var(--border)] bg-[var(--background)]">
+                  <th class="p-2.5 text-left font-bold min-w-[110px]">職員 / 区分</th>
+                  ${wk.dates.map(d => `
+                    <th onclick="selectPCDate('${d}')" class="p-2 cursor-pointer font-bold min-w-[92px] ${d === state.pcSelectedDate ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : d === TODAY ? 'text-[var(--primary)]' : ''}">
+                      ${formatDateJP(d)}${d === TODAY ? ' 今日' : ''}
+                    </th>
+                  `).join('')}
+                  <th class="p-2.5 font-bold min-w-[78px]">週予定</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="border-b border-[var(--border)] bg-[var(--background)]/40">
+                  <td class="p-2.5 text-left font-bold text-[var(--error)]">未割り当て枠</td>
+                  ${wk.dates.map(d => {
+                    const list = state.tasks.filter(t => t.visit_date === d && t.status === 'unassigned');
+                    return `
+                      <td onclick="selectPCDate('${d}')" class="p-2 cursor-pointer hover:bg-[var(--background)] ${d === state.pcSelectedDate ? 'ring-1 ring-inset ring-[var(--primary)]' : ''}">
+                        ${list.length > 0 ? `<span class="inline-block px-2 py-0.5 rounded-full bg-[var(--error)] text-white font-bold">${list.length} 件</span>` : `<span class="text-[var(--muted-foreground)]">-</span>`}
+                      </td>
+                    `;
+                  }).join('')}
+                  <td class="p-2 font-mono font-bold text-[var(--error)]">${unassignedInWeek.length}件</td>
+                </tr>
+
+                ${state.staff.map(st => {
+                  let wkMin = 0;
+                  return `
+                    <tr class="border-b border-[var(--border)] last:border-b-0">
+                      <td class="p-2.5 text-left font-bold">
+                        <div class="flex items-center gap-1.5">
+                          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${st.color}"></span>
+                          <span class="truncate">${escapeHtml(st.name)}</span>
+                        </div>
+                      </td>
+                      ${wk.dates.map(d => {
+                        const sc = state.schedules.find(s => s.staff_id === st.id && s.target_date === d);
+                        const abs = sc && sc.work_status === 'absent';
+                        const list = state.tasks.filter(t => t.visit_date === d && t.staff_id === st.id && t.status !== 'cancelled');
+                        list.forEach(t => wkMin += durationMinutes(t.start_time, t.end_time));
+                        return `
+                          <td onclick="selectPCDate('${d}')" class="p-1.5 cursor-pointer hover:bg-[var(--background)] align-top ${abs ? 'bg-[var(--background)]' : ''} ${d === state.pcSelectedDate ? 'ring-1 ring-inset ring-[var(--primary)]' : ''}">
+                            ${abs ? `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold text-[var(--muted-foreground)] border border-[var(--border)]">${sc.leave_type === 'am' ? '午前休' : sc.leave_type === 'pm' ? '午後休' : '休'}</span>` : ''}
+                            <div class="space-y-1 mt-0.5">
+                              ${list.map(t => {
+                                const cli = getClient(t.client_id);
+                                return `
+                                  <div onclick="event.stopPropagation(); openAssignSheet('${t.id}')" class="text-[10px] px-1.5 py-1 rounded-lg border text-left truncate ${t.status === 'completed' ? 'bg-[var(--background)] border-[var(--border)] line-through opacity-75' : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'}">
+                                    <div class="font-mono font-bold">${formatTimeRange(t.start_time, t.end_time)}</div>
+                                    <div class="truncate">${escapeHtml(cli.name)}${t.is_external_support ? ' [応援]' : ''}</div>
+                                  </div>
+                                `;
+                              }).join('')}
+                              ${!abs && list.length === 0 ? `<span class="text-[var(--muted-foreground)] text-[11px]">-</span>` : ''}
+                            </div>
+                          </td>
+                        `;
+                      }).join('')}
+                      <td class="p-2 font-mono font-bold">${formatHours(wkMin)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div class="font-bold text-xs text-[var(--error)]">🚨 ${wk.label} の未割り当て枠（${unassignedInWeek.length} 件）</div>
+                ${unassignedInWeek.length > 0 ? `<button onclick="openTriageModal('${wk.key}')" class="chip-btn px-2.5 py-1 rounded-lg bg-[var(--error)] text-white text-[11px] font-bold">連続トリアージ</button>` : ''}
+              </div>
+              ${unassignedInWeek.length === 0 ? `
+                <div class="text-xs text-[var(--muted-foreground)] py-4 text-center">この週の未割り当て枠はありません ✓</div>
+              ` : `
+                <div class="space-y-1.5 max-h-[260px] scroll-thin pr-1">
+                  ${unassignedInWeek.map(t => {
+                    const cli = getClient(t.client_id);
+                    const dur = formatHours(durationMinutes(t.start_time, t.end_time));
+                    return `
+                      <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                          <div class="font-mono font-bold">${formatDateJP(t.visit_date)} ${formatTimeRange(t.start_time, t.end_time)} (${dur})</div>
+                          <div class="truncate font-medium">${escapeHtml(cli.name)} 様（${escapeHtml(cli.area_tag)}）<span class="text-[var(--muted-foreground)] ml-1">${escapeHtml(t.care_content)}</span></div>
+                        </div>
+                        <button onclick="openAssignSheet('${t.id}')" class="chip-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-bold">割当</button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div class="font-bold text-xs">📌 ${formatDateJP(state.pcSelectedDate)} の詳細タスク（${dayTasks.length} 件）</div>
+                <button onclick="openTaskFormModal(null, '${state.pcSelectedDate}')" class="text-xs font-bold text-[var(--primary)]">＋ この日に追加</button>
+              </div>
+              ${dayTasks.length === 0 ? `
+                <div class="text-xs text-[var(--muted-foreground)] py-4 text-center">タスクがありません</div>
+              ` : `
+                <div class="space-y-1.5 max-h-[260px] scroll-thin pr-1">
+                  ${dayTasks.map(t => {
+                    const cli = getClient(t.client_id);
+                    const st = t.staff_id ? getStaff(t.staff_id) : null;
+                    const isCan = t.status === 'cancelled';
+                    return `
+                      <div class="p-2.5 rounded-xl bg-[var(--background)] border ${isCan ? 'border-dashed opacity-75' : 'border-[var(--border)]'} flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-mono font-bold">${formatTimeRange(t.start_time, t.end_time)}</span>
+                            ${st ? `<span class="px-1.5 py-0.2 rounded-full text-white text-[10px] font-bold" style="background:${st.color}">${escapeHtml(st.name)}</span>` : `<span class="px-1.5 py-0.2 rounded-full bg-[var(--error)] text-white text-[10px] font-bold">未割当</span>`}
+                            ${t.is_external_support ? `<span class="px-1.5 py-0.2 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-[10px] font-bold">他事業所支援・コピー外</span>` : ''}
+                            ${isCan ? `<span class="px-1.5 py-0.2 rounded bg-[var(--muted-foreground)] text-white text-[10px]">キャンセル: ${escapeHtml(t.cancel_reason)}</span>` : ''}
+                          </div>
+                          <div class="truncate mt-0.5 ${isCan ? 'line-through' : ''}"><strong>${escapeHtml(cli.name)}</strong>（${escapeHtml(cli.area_tag)}） ${escapeHtml(t.care_content)}</div>
+                        </div>
+                        <div class="flex gap-1 shrink-0">
+                          ${!isCan ? `<button onclick="openAssignSheet('${t.id}')" class="px-2 py-1 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-[10px] font-bold">担当</button>` : ''}
+                          <button onclick="openCancelReasonModal('${t.id}')" class="px-2 py-1 rounded-lg border border-[var(--border)] text-[10px]">${isCan ? '解除' : '中止'}</button>
+                          <button onclick="openTaskFormModal('${t.id}')" class="px-2 py-1 rounded-lg border border-[var(--border)] text-[10px]">編集</button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectPCDate(d) { state.pcSelectedDate = d; render(); }
+
+    function renderPCDashboard() {
+      const p = state.summaryPeriod;
+      const allSum = calcSummary(p, null);
+      return `
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h1 class="text-base font-bold">管理者ダッシュボード（予実・週別シフト確認状況）</h1>
+            <div class="flex p-0.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-bold">
+              <button onclick="setSummaryPeriod('week')" class="px-3 py-1 rounded-lg ${p==='week' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">今週</button>
+              <button onclick="setSummaryPeriod('month')" class="px-3 py-1 rounded-lg ${p==='month' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">今月（12月）</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+              <div class="text-xs text-[var(--muted-foreground)]">事業所全体 予定（未完了）</div>
+              <div class="text-2xl font-bold font-mono text-[var(--primary)] mt-1">${formatHours(allSum.plannedMin)}</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+              <div class="text-xs text-[var(--muted-foreground)]">事業所全体 実績（完了済）</div>
+              <div class="text-2xl font-bold font-mono text-[var(--success)] mt-1">${formatHours(allSum.actualMin)}</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+              <div class="text-xs text-[var(--muted-foreground)]">事業所全体 休暇合計</div>
+              <div class="text-2xl font-bold font-mono mt-1">${allSum.leaveDays.toFixed(1)} 日</div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+            <div class="font-bold text-xs">職員別 予実時間 ＆ 休暇日数（半休 0.5日換算）</div>
+            <div class="space-y-2">
+              ${state.staff.map(st => {
+                const s = calcSummary(p, st.id);
+                const tot = s.plannedMin + s.actualMin;
+                const pct = tot > 0 ? Math.round((s.actualMin / tot) * 100) : 0;
+                return `
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-bold flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full" style="background:${st.color}"></span>${escapeHtml(st.name)}（${escapeHtml(st.title)}）</span>
+                      <span class="font-mono">
+                        予定 <strong class="text-[var(--primary)]">${formatHours(s.plannedMin)}</strong> ／
+                        実績 <strong class="text-[var(--success)]">${formatHours(s.actualMin)}</strong> ／
+                        休 <strong>${s.leaveDays.toFixed(1)}日</strong>
+                      </span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-[var(--card)] overflow-hidden">
+                      <div class="h-full bg-[var(--success)] rounded-full transition-all" style="width:${pct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+            <div class="font-bold text-xs">週別スタッフ シフト確認状況</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${WEEKS.map(w => {
+                const ws = getWeeklyShift(w.key);
+                return `
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-bold">${w.label}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${ws.publish_status === 'published' ? 'bg-[var(--success)] text-white' : 'bg-[var(--warning)] text-white'}">${ws.publish_status === 'published' ? '公開済' : '作成中'}</span>
+                    </div>
+                    ${ws.publish_status === 'draft' ? `<div class="text-xs text-[var(--muted-foreground)]">未公開のため確認待ちなし</div>` : `
+                      <div class="grid grid-cols-2 gap-1.5">
+                        ${state.staff.map(st => {
+                          const cf = getWeeklyConf(st.id, w.key);
+                          const pill = cf.has_unconfirmed_change
+                            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--warning)] text-white font-bold">要再確認</span>`
+                            : cf.confirmed_at
+                              ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--success)] text-white">済</span>`
+                              : `<span class="text-[10px] px-1.5 py-0.5 rounded border border-[var(--warning)] text-[var(--warning)]">未確認</span>`;
+                          return `<div class="px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center justify-between text-xs"><span>${escapeHtml(st.name.split(' ')[0])}</span>${pill}</div>`;
+                        }).join('')}
+                      </div>
+                    `}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPCLeaveView() {
+      return `<div class="max-w-2xl">${renderLeaveTab()}</div>`;
+    }
+
+    function renderPCExportView() {
+      const rows = getExportRows();
+      const totalH = rows.reduce((acc, r) => acc + parseFloat(r.hours), 0);
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 class="text-base font-bold">給与計算用 稼働実績 CSV / TSV 出力</h1>
+              <div class="text-xs text-[var(--muted-foreground)]">1訪問＝1行（日跨ぎ夜勤は開始日に計上・金額計算はExcel側で実施）</div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="copyTSV()" class="chip-btn px-3.5 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] text-xs font-bold">📋 TSVコピー（Excel貼付用）</button>
+              <button onclick="downloadCSV()" class="chip-btn px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">📥 CSVダウンロード（UTF-8 BOM付）</button>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center gap-3 text-xs">
+            <label class="flex items-center gap-1.5 font-semibold">開始日 <input type="date" value="${state.exportStart}" onchange="state.exportStart=this.value;render()" class="p-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" /></label>
+            <label class="flex items-center gap-1.5 font-semibold">終了日 <input type="date" value="${state.exportEnd}" onchange="state.exportEnd=this.value;render()" class="p-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" /></label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" ${state.exportIncludeCancelled ? 'checked' : ''} onchange="state.exportIncludeCancelled=this.checked;render()" />
+              <span>キャンセル行も含める（稼働0.00h）</span>
+            </label>
+            <div class="ml-auto font-mono font-bold">抽出: ${rows.length}件 ／ 合計 ${totalH.toFixed(1)}h</div>
+          </div>
+
+          <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-[var(--border)] bg-[var(--background)]">
+                  <th class="p-2.5">職員名</th><th class="p-2.5">訪問日</th><th class="p-2.5">開始</th><th class="p-2.5">終了</th><th class="p-2.5 text-right">稼働(h)</th><th class="p-2.5">訪問先</th><th class="p-2.5">支援区分</th><th class="p-2.5">状態</th><th class="p-2.5">キャンセル理由</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(r => `
+                  <tr class="border-b border-[var(--border)] last:border-b-0 ${r.status==='キャンセル' ? 'opacity-60' : ''}">
+                    <td class="p-2 font-bold">${escapeHtml(r.staffName)}</td>
+                    <td class="p-2 font-mono">${r.visitDate}</td>
+                    <td class="p-2 font-mono">${r.startTime}</td>
+                    <td class="p-2 font-mono">${r.endTime}</td>
+                    <td class="p-2 font-mono text-right font-bold">${r.hours}</td>
+                    <td class="p-2">${escapeHtml(r.clientName)}</td>
+                    <td class="p-2">${r.supportType === '他事業所支援' ? `<span class="px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-[10px] font-bold">他事業所支援</span>` : '通常'}</td>
+                    <td class="p-2">${r.status}</td>
+                    <td class="p-2 text-[var(--muted-foreground)]">${escapeHtml(r.cancelReason)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPCMastersView() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div>${renderStaffManagement()}</div>
+          <div>${renderClients()}</div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    //  MOBILE APP VIEW (v1.7)
+    // =========================================================================
+    function renderMobileApp() {
+      const u = currentUser();
+      const pendingLeave = getPendingLeaveCount();
+      const navItems = [
+        { id: 'home', label: 'ホーム', icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/></svg>` },
+        { id: 'schedule', label: '予定', icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>` },
+        { id: 'leave', label: '休み申請', badge: isAdmin() && pendingLeave > 0 ? pendingLeave : 0, icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>` },
+        { id: 'clients', label: '訪問先', icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>` },
+      ];
+      if (isAdmin()) {
+        navItems.push({ id: 'staff', label: 'スタッフ', icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5z"/></svg>` });
+      }
+
+      let bodyHtml = '';
+      if (state.activeTab === 'home') bodyHtml = renderMobileHome();
+      else if (state.activeTab === 'schedule') bodyHtml = renderMobileSchedule();
+      else if (state.activeTab === 'leave') bodyHtml = renderLeaveTab();
+      else if (state.activeTab === 'clients') bodyHtml = renderClients();
+      else if (state.activeTab === 'staff') bodyHtml = renderStaffManagement();
+
+      return `
+        <div class="phone-shell">
+          <header class="px-4 py-3 bg-[var(--card)] border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shrink-0" style="background:${u.color}">${escapeHtml(u.name.slice(0,1))}</div>
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate flex items-center gap-1.5">
+                  <span>${escapeHtml(u.name)}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded font-semibold ${u.role==='admin' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border border-[var(--border)] text-[var(--muted-foreground)]'}">${u.role==='admin' ? '管理者' : '一般スタッフ'}</span>
+                </div>
+                <div class="text-[11px] text-[var(--muted-foreground)]">さくら重度訪問介護事業所</div>
+              </div>
+            </div>
+            ${isAdmin() ? `
+              <button onclick="openTaskFormModal(null, '${state.selectedDate}')" class="chip-btn shrink-0 px-2.5 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">＋ 新規</button>
+            ` : `
+              <span class="text-[11px] font-mono px-2 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">${formatDateJP(TODAY)}</span>
+            `}
+          </header>
+
+          <main id="mobile-main" class="flex-1 scroll-thin px-3.5 py-3.5 space-y-3.5 pb-6">
+            ${bodyHtml}
+          </main>
+
+          <nav class="bg-[var(--card)] border-t border-[var(--border)] px-1 py-1.5 flex items-center justify-around shrink-0">
+            ${navItems.map(it => {
+              const active = state.activeTab === it.id;
+              return `
+                <button onclick="setMobileTab('${it.id}')" class="relative flex-1 py-1 flex flex-col items-center justify-center gap-0.5 rounded-xl ${active ? 'text-[var(--primary)] font-bold' : 'text-[var(--muted-foreground)]'}">
+                  ${it.icon}
+                  <span class="text-[10px]">${it.label}</span>
+                  ${it.badge ? `<span class="absolute top-0.5 right-2 w-4 h-4 rounded-full bg-[var(--warning)] text-white text-[9px] font-bold flex items-center justify-center">${it.badge}</span>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </nav>
+        </div>
+      `;
+    }
+
+    function setMobileTab(t) { state.activeTab = t; state.lastScrolledTimelineKey = null; render(); }
+
+    function renderMobileHome() {
+      const u = currentUser();
+      const todayAbsent = isStaffAbsent(u.id, TODAY);
+      const myToday = state.tasks.filter(t => t.visit_date === TODAY && t.staff_id === u.id && t.status !== 'cancelled').sort((a,b) => toMin(a.start_time) - toMin(b.start_time));
+      const nextTask = myToday.find(t => t.status === 'assigned');
+      const unassignedToday = getUnassignedToday();
+      const yestInc = getYesterdayIncomplete();
+      const pendingLeave = getPendingLeaveCount();
+
+      const publishedWeeks = WEEKS.filter(w => isWeekPublished(w.key));
+      const changedWeeks = publishedWeeks.filter(w => getWeeklyConf(u.id, w.key).has_unconfirmed_change);
+
+      let html = '';
+
+      if (nextTask) {
+        const cli = getClient(nextTask.client_id);
+        const dur = formatHours(durationMinutes(nextTask.start_time, nextTask.end_time));
+        html += `
+          <section class="rounded-2xl bg-[var(--card)] border-2 border-[var(--primary)] p-4 space-y-2.5 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)]">
+                <span class="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse"></span>次の訪問先
+              </span>
+              <span class="text-xs font-mono font-bold px-2 py-0.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">${formatTimeRange(nextTask.start_time, nextTask.end_time)} (${dur})</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-lg font-bold">${escapeHtml(cli.name)} 様</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)]">${escapeHtml(cli.area_tag)}</span>
+                ${nextTask.is_modified ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--warning)] text-white">変更あり</span>` : ''}
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(cli.address)}</div>
+              <div class="text-xs mt-1.5 p-2 rounded-xl bg-[var(--background)] border border-[var(--border)]">${escapeHtml(nextTask.care_content)}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="showToast('Googleマップ起動（デモ）: ${escapeHtml(cli.address)}')" class="chip-btn py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold">📍 Googleマップ</button>
+              <button onclick="toggleTaskComplete('${nextTask.id}')" class="chip-btn py-2.5 rounded-xl bg-[var(--success)] text-white text-xs font-bold">✓ 訪問完了</button>
+            </div>
+          </section>
+        `;
+      } else {
+        html += `
+          <section class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 text-center space-y-1">
+            <div class="text-xs font-bold text-[var(--primary)]">次の訪問先</div>
+            <div class="text-sm font-bold">${todayAbsent ? '本日は休暇（欠勤）設定です' : myToday.length === 0 ? '本日の訪問予定はありません' : '本日の訪問はすべて完了しました 🎉'}</div>
+          </section>
+        `;
+      }
+
+      changedWeeks.forEach(w => {
+        html += `
+          <section class="rounded-2xl p-3.5 border-2 border-[var(--warning)] bg-[var(--card)] space-y-2">
+            <div class="font-bold text-sm text-[var(--warning)]">⚠️ ${w.label}のシフトが変更されました</div>
+            <div class="text-xs text-[var(--muted-foreground)]">確認済みの週で予定が変更されました。内容を確認のうえ再確認ボタンを押してください。</div>
+            <button onclick="confirmWeeklyShift('${w.key}')" class="chip-btn w-full py-2 rounded-xl bg-[var(--warning)] text-white text-xs font-bold">変更を確認しました</button>
+          </section>
+        `;
+      });
+
+      if (yestInc.length > 0) {
+        html += `
+          <section onclick="goToMobileDate('${YESTERDAY}')" class="cursor-pointer rounded-2xl p-3 border border-[var(--error)] bg-[var(--card)] flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-[var(--error)]">❗ 昨日以前の未完了タスクが ${yestInc.length} 件あります</div>
+            <span class="text-xs text-[var(--error)] font-bold">確認 ›</span>
+          </section>
+        `;
+      }
+      if (isAdmin() && unassignedToday.length > 0) {
+        html += `
+          <section class="rounded-2xl p-3 border border-[var(--error)] bg-[var(--card)] flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-[var(--error)]">🚨 本日の未割り当て：${unassignedToday.length} 件</div>
+            <button onclick="openTriageModal('${WEEK_THIS.key}')" class="chip-btn px-3 py-1.5 rounded-xl bg-[var(--error)] text-white text-xs font-bold">連続割当</button>
+          </section>
+        `;
+      }
+      if (isAdmin() && pendingLeave > 0) {
+        html += `
+          <section onclick="setMobileTab('leave')" class="cursor-pointer rounded-2xl p-3 border border-[var(--warning)] bg-[var(--card)] flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-[var(--warning)]">📩 承認待ちの休み申請が ${pendingLeave} 件あります</div>
+            <span class="text-xs text-[var(--warning)] font-bold">確認 ›</span>
+          </section>
+        `;
+      }
+
+      html += `
+        <section class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-2.5">
+          <div class="text-xs font-bold">週単位シフト確認（公開済の週）</div>
+          ${publishedWeeks.map(w => {
+            const cf = getWeeklyConf(u.id, w.key);
+            return `
+              <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold">${w.label}</span>
+                  ${cf.has_unconfirmed_change ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--warning)] text-white">要再確認</span>` : cf.confirmed_at ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--success)] text-white">確認済 (${cf.confirmed_at})</span>` : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-[var(--primary)] text-[var(--primary)]">公開済・未確認</span>`}
+                </div>
+                ${!cf.confirmed_at ? `<button onclick="confirmWeeklyShift('${w.key}')" class="chip-btn w-full py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">✓ ${w.label}のシフトを確認しました</button>` : ''}
+              </div>
+            `;
+          }).join('')}
+          ${!isWeekPublished(WEEK_NEXT.key) ? `<div class="text-[11px] text-[var(--muted-foreground)]">※ 来週（12/7〜12/13）は管理者作成中（未公開）です</div>` : ''}
+        </section>
+      `;
+
+      const p = state.summaryPeriod;
+      const mySum = calcSummary(p, u.id);
+      const allSum = calcSummary(p, null);
+
+      html += `
+        <section class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold">訪問予定・実績 ＆ 休暇日数</div>
+              <div class="text-[10px] text-[var(--muted-foreground)]">半休は 0.5日換算（キャンセル除く）</div>
+            </div>
+            <div class="flex p-0.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[11px] font-bold">
+              <button onclick="state.summaryPeriod='week';render()" class="px-2.5 py-1 rounded-md ${p==='week' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">週</button>
+              <button onclick="state.summaryPeriod='month';render()" class="px-2.5 py-1 rounded-md ${p==='month' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">月</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 text-center">
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[10px] text-[var(--muted-foreground)]">予定(未完)</div>
+              <div class="text-base font-bold font-mono text-[var(--primary)]">${formatHours(mySum.plannedMin)}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[10px] text-[var(--muted-foreground)]">実績(完了)</div>
+              <div class="text-base font-bold font-mono text-[var(--success)]">${formatHours(mySum.actualMin)}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[10px] text-[var(--muted-foreground)]">休暇</div>
+              <div class="text-base font-bold font-mono">${mySum.leaveDays.toFixed(1)}日</div>
+            </div>
+          </div>
+
+          ${isAdmin() ? `
+            <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-bold">
+                <span>全員分（管理者ビュー）</span>
+                <span class="font-mono text-[var(--muted-foreground)]">予${formatHours(allSum.plannedMin)} / 実${formatHours(allSum.actualMin)} / 休${allSum.leaveDays.toFixed(1)}日</span>
+              </div>
+              ${state.staff.map(st => {
+                const s = calcSummary(p, st.id);
+                const tot = s.plannedMin + s.actualMin;
+                const pct = tot > 0 ? Math.round((s.actualMin / tot) * 100) : 0;
+                return `
+                  <div class="p-2 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="font-bold flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${st.color}"></span>${escapeHtml(st.name.split(' ')[0])}</span>
+                      <span class="font-mono">予${formatHours(s.plannedMin)} / 実${formatHours(s.actualMin)} / 休${s.leaveDays.toFixed(1)}日</span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-[var(--card)] overflow-hidden">
+                      <div class="h-full bg-[var(--success)] rounded-full" style="width:${pct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </section>
+      `;
+
+      return html;
+    }
+
+    function goToMobileDate(iso, staffFilter = null) {
+      state.selectedDate = iso;
+      state.activeTab = 'schedule';
+      state.scheduleView = 'day';
+      if (isAdmin() && staffFilter !== null) state.staffFilter = staffFilter;
+      state.lastScrolledTimelineKey = null;
+      render();
+    }
+
+    function renderMobileSchedule() {
+      let html = `
+        <div class="space-y-3">
+          <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--card)] border border-[var(--border)]">
+            ${[{id:'day',l:'日'},{id:'week',l:'週'},{id:'month',l:'月'}].map(v => `
+              <button onclick="state.scheduleView='${v.id}';state.lastScrolledTimelineKey=null;render()" class="py-1.5 rounded-lg text-xs font-bold ${state.scheduleView===v.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">${v.l}</button>
+            `).join('')}
+          </div>
+      `;
+
+      if (!isAdmin()) {
+        const viewingSelf = state.viewerStaffId === state.currentUserId;
+        html += `
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              ${state.staff.map(st => `
+                <button onclick="state.viewerStaffId='${st.id}';state.lastScrolledTimelineKey=null;render()" class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium border flex items-center gap-1 ${state.viewerStaffId===st.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)]'}">
+                  <span class="w-2 h-2 rounded-full" style="background:${st.color}"></span>
+                  ${escapeHtml(st.name.split(' ')[0])}${st.id===state.currentUserId ? '（自分）' : ''}
+                </button>
+              `).join('')}
+            </div>
+            ${!viewingSelf ? `<div class="text-[11px] px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">👀 <strong>${escapeHtml(getStaff(state.viewerStaffId).name)}</strong> の予定を閲覧中（閲覧専用・操作不可）</div>` : ''}
+          </div>
+        `;
+      }
+
+      if (state.scheduleView === 'day') html += renderMobileDayView();
+      else if (state.scheduleView === 'week') html += renderMobileWeekView();
+      else html += renderMobileMonthView();
+
+      html += `</div>`;
+      return html;
+    }
+
+    function renderMobileDateNav() {
+      return `
+        <div class="flex items-center justify-between bg-[var(--card)] border border-[var(--border)] rounded-xl px-2.5 py-1.5">
+          <button onclick="state.selectedDate=addDaysIso(state.selectedDate,-1);state.lastScrolledTimelineKey=null;render()" class="px-2 py-1 rounded-lg hover:bg-[var(--background)] text-xs font-bold">‹ 前日</button>
+          <button onclick="openDatePickerModal()" class="px-2.5 py-1 rounded-lg hover:bg-[var(--background)] text-xs font-bold flex items-center gap-1.5" title="タップしてカレンダーから任意の日付を選択">
+            <span>📅 ${state.selectedDate} (${formatDateJP(state.selectedDate)})</span>
+            ${state.selectedDate === TODAY ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">今日</span>` : ''}
+          </button>
+          <button onclick="state.selectedDate=addDaysIso(state.selectedDate,1);state.lastScrolledTimelineKey=null;render()" class="px-2 py-1 rounded-lg hover:bg-[var(--background)] text-xs font-bold">翌日 ›</button>
+        </div>
+      `;
+    }
+
+    function openDatePickerModal() {
+      const cells = [null, null];
+      for (let d = 1; d <= 31; d++) cells.push(`2026-12-${String(d).padStart(2,'0')}`);
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-sm">任意の日付へ移動（2026年12月）</div>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg text-xs border border-[var(--border)]">✕</button>
+            </div>
+            <div class="grid grid-cols-7 text-center text-[11px] font-bold text-[var(--muted-foreground)]">
+              <span class="text-[var(--error)]">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-[var(--primary)]">土</span>
+            </div>
+            <div class="grid grid-cols-7 gap-1">
+              ${cells.map(iso => !iso ? `<div></div>` : `
+                <button onclick="state.selectedDate='${iso}';state.lastScrolledTimelineKey=null;closeModal();render()" class="py-2 rounded-lg text-xs font-bold ${iso===state.selectedDate ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : iso===TODAY ? 'border border-[var(--primary)] text-[var(--primary)]' : 'bg-[var(--background)]'}">
+                  ${Number(iso.slice(-2))}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMobileDayView() {
+      const wk = getWeekObjForDate(state.selectedDate);
+      if (!isAdmin() && !isWeekPublished(wk.key)) {
+        return `
+          ${renderMobileDateNav()}
+          <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-6 text-center space-y-1.5">
+            <div class="text-2xl">📝</div>
+            <div class="font-bold text-sm">${wk.label} のシフトは作成中（未公開）です</div>
+            <div class="text-xs text-[var(--muted-foreground)]">管理者がシフトを公開するとこちらに表示されます。</div>
+          </div>
+        `;
+      }
+
+      if (!isAdmin()) return renderTimelineView(state.viewerStaffId, false);
+
+      return `
+        ${renderMobileDateNav()}
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex p-0.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[11px] font-bold">
+            <button onclick="state.adminDayMode='kanban';render()" class="px-2.5 py-1 rounded-lg ${state.adminDayMode==='kanban' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">カンバン</button>
+            <button onclick="state.adminDayMode='timeline';state.lastScrolledTimelineKey=null;render()" class="px-2.5 py-1 rounded-lg ${state.adminDayMode==='timeline' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">24hタイムライン</button>
+          </div>
+          <span class="text-[11px] text-[var(--muted-foreground)]">${isWeekPublished(wk.key) ? '公開済週' : '作成中(draft)週'}</span>
+        </div>
+        ${state.adminDayMode === 'timeline' ? renderTimelineView(state.staffFilter === 'all' || state.staffFilter === 'unassigned' ? null : state.staffFilter, true) : renderAdminKanbanBody()}
+      `;
+    }
+
+    function renderTimelineView(targetStaffId, isAdminMode) {
+      const prevIso = addDaysIso(state.selectedDate, -1);
+      const matchStaff = (t) => targetStaffId ? t.staff_id === targetStaffId : (isAdminMode ? true : false);
+      const todayStarts = state.tasks.filter(t => t.visit_date === state.selectedDate && matchStaff(t));
+      const carryOvers = state.tasks.filter(t => t.visit_date === prevIso && matchStaff(t) && isOvernight(t.start_time, t.end_time));
+
+      const segments = [];
+      carryOvers.forEach(t => segments.push({ task: t, startMin: 0, endMin: toMin(t.end_time), label: `前日${t.start_time}〜${t.end_time}（夜勤継続）` }));
+      todayStarts.forEach(t => {
+        const ov = isOvernight(t.start_time, t.end_time);
+        segments.push({ task: t, startMin: toMin(t.start_time), endMin: ov ? 1440 : toMin(t.end_time), label: ov ? `${t.start_time}〜翌${t.end_time}（翌日継続 ↓）` : `${t.start_time}〜${t.end_time}` });
+      });
+
+      let rowsHtml = '';
+      for (let h = 0; h < 24; h++) {
+        rowsHtml += `<div class="timeline-hour-row"><span class="absolute -top-2 left-1 text-[10px] font-mono text-[var(--muted-foreground)] w-10 text-right pr-1.5">${String(h).padStart(2,'0')}:00</span><div class="timeline-half-line"></div></div>`;
+      }
+
+      const pxPerMin = PX_PER_HOUR / 60;
+      const blocksHtml = segments.map((seg, idx) => {
+        const t = seg.task;
+        const cli = getClient(t.client_id);
+        const st = t.staff_id ? getStaff(t.staff_id) : null;
+        const isOwn = t.staff_id === state.currentUserId;
+        const top = Math.round(seg.startMin * pxPerMin);
+        const height = Math.max(52, Math.round((seg.endMin - seg.startMin) * pxPerMin) - 2);
+        const done = t.status === 'completed';
+        const can = t.status === 'cancelled';
+        const dur = formatHours(durationMinutes(t.start_time, t.end_time));
+        const leftPx = isAdminMode && !targetStaffId ? 54 + (idx % 2) * 14 : 54;
+
+        return `
+          <div style="top:${top}px; height:${height}px; left:${leftPx}px; right:6px;" class="absolute z-20 rounded-xl p-2 border shadow-sm overflow-hidden flex flex-col justify-between ${
+            can ? 'bg-[var(--background)] border-dashed border-[var(--border)] opacity-65' : done ? 'bg-[var(--card)] border-[var(--border)] opacity-85' : 'bg-[var(--card)] border-l-4 border-[var(--primary)]'
+          }">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 cursor-pointer flex-1" onclick="${isAdminMode ? `openAssignSheet('${t.id}')` : `openClientMemoModal('${cli.id}')`}">
+                <div class="flex items-center gap-1 flex-wrap">
+                  <span class="text-[11px] font-mono font-bold">${escapeHtml(seg.label)}</span>
+                  <span class="text-[10px] font-mono text-[var(--muted-foreground)]">(${dur})</span>
+                  ${isAdminMode && st ? `<span class="text-[9px] px-1.5 rounded-full text-white font-bold" style="background:${st.color}">${escapeHtml(st.name)}</span>` : ''}
+                  ${isAdminMode && !st ? `<span class="text-[9px] px-1.5 rounded-full bg-[var(--error)] text-white font-bold">未割当</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
+                  <span class="text-xs font-bold ${(done||can) ? 'line-through text-[var(--muted-foreground)]' : ''}">${escapeHtml(cli.name)} 様</span>
+                  <span class="text-[10px] px-1.5 rounded bg-[var(--background)] border border-[var(--border)]">${escapeHtml(cli.area_tag)}</span>
+                  ${can ? `<span class="text-[9px] px-1 rounded bg-[var(--muted-foreground)] text-white">キャンセル</span>` : ''}
+                  ${t.is_external_support ? `<span class="text-[9px] px-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">他事業所支援</span>` : ''}
+                </div>
+              </div>
+              ${(isOwn || isAdminMode) && !can ? `
+                <button onclick="toggleTaskComplete('${t.id}')" class="chip-btn shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold ${done ? 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]' : 'bg-[var(--success)] text-white'}">${done ? '済' : '完了'}</button>
+              ` : ''}
+            </div>
+            <div class="text-[10px] text-[var(--muted-foreground)] truncate">${isAdminMode ? 'タップで担当変更' : `📍 ${escapeHtml(cli.address)}（タップでメモ）`}</div>
+          </div>
+        `;
+      }).join('');
+
+      const nowLine = state.selectedDate === TODAY ? `
+        <div style="top:${Math.round(CURRENT_TIME_MIN * pxPerMin)}px; left:48px; right:0;" class="absolute z-30 flex items-center pointer-events-none">
+          <span class="w-2.5 h-2.5 rounded-full bg-[var(--error)] -ml-1"></span>
+          <div class="flex-1 h-[2px] bg-[var(--error)]"></div>
+          <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--error)] text-white mr-1">現在 11:20</span>
+        </div>
+      ` : '';
+
+      return `
+        ${!isAdminMode ? renderMobileDateNav() : renderAdminStaffFilterBar()}
+        <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)] px-1">
+          <span>0:00〜24:00（日跨ぎ夜勤対応）</span>
+          <div class="flex gap-1">
+            <button onclick="scrollTimelineTo(0)" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">0:00</button>
+            <button onclick="scrollTimelineTo(10)" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">日中</button>
+            <button onclick="scrollTimelineTo(18)" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">夜間</button>
+          </div>
+        </div>
+        <div id="timeline-scroll-box" class="h-[430px] scroll-thin rounded-2xl bg-[var(--card)] border border-[var(--border)] relative">
+          <div class="timeline-grid">${rowsHtml}${nowLine}${blocksHtml}</div>
+        </div>
+      `;
+    }
+
+    function scrollTimelineTo(h) {
+      const box = document.getElementById('timeline-scroll-box');
+      if (box) box.scrollTo({ top: Math.max(0, h * PX_PER_HOUR - 16), behavior: 'smooth' });
+    }
+
+    function renderAdminStaffFilterBar() {
+      return `
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <button onclick="state.staffFilter='all';render()" class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium border ${state.staffFilter==='all' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)]'}">全員</button>
+          <button onclick="state.staffFilter='unassigned';render()" class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium border ${state.staffFilter==='unassigned' ? 'bg-[var(--error)] text-white border-[var(--error)]' : 'bg-[var(--card)] border-[var(--border)] text-[var(--error)]'}">未割当</button>
+          ${state.staff.map(st => `
+            <button onclick="state.staffFilter='${st.id}';render()" class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium border flex items-center gap-1 ${state.staffFilter===st.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)]'}">
+              <span class="w-2 h-2 rounded-full" style="background:${st.color}"></span>${escapeHtml(st.name.split(' ')[0])}${isStaffAbsent(st.id, state.selectedDate) ? '(休)' : ''}
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderAdminKanbanBody() {
+      let tasks = state.tasks.filter(t => t.visit_date === state.selectedDate);
+      if (state.staffFilter === 'unassigned') tasks = tasks.filter(t => !t.staff_id);
+      else if (state.staffFilter !== 'all') tasks = tasks.filter(t => t.staff_id === state.staffFilter);
+
+      const counts = {
+        all: tasks.length,
+        unassigned: tasks.filter(t => t.status === 'unassigned').length,
+        assigned: tasks.filter(t => t.status === 'assigned').length,
+        completed: tasks.filter(t => t.status === 'completed').length,
+        cancelled: tasks.filter(t => t.status === 'cancelled').length,
+      };
+      const list = tasks.filter(t => state.kanbanFilter === 'all' || t.status === state.kanbanFilter).sort((a,b) => toMin(a.start_time) - toMin(b.start_time));
+
+      return `
+        ${renderAdminStaffFilterBar()}
+        <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+          ${[{id:'all',l:'すべて'},{id:'unassigned',l:'未割当'},{id:'assigned',l:'予定'},{id:'completed',l:'完了'},{id:'cancelled',l:'キャンセル'}].map(ln => `
+            <button onclick="state.kanbanFilter='${ln.id}';render()" class="shrink-0 py-1.5 px-2 rounded-xl text-[11px] font-bold border ${state.kanbanFilter===ln.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)]'}">${ln.l}(${counts[ln.id]})</button>
+          `).join('')}
+        </div>
+        <div class="space-y-2.5">
+          ${list.length === 0 ? `<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-6 text-center text-xs text-[var(--muted-foreground)]">該当タスクなし</div>` : list.map(t => {
+            const cli = getClient(t.client_id);
+            const st = t.staff_id ? getStaff(t.staff_id) : null;
+            const prevSt = t.previous_staff_id ? getStaff(t.previous_staff_id) : null;
+            const isUn = t.status === 'unassigned', isDone = t.status === 'completed', isCan = t.status === 'cancelled';
+            const dur = formatHours(durationMinutes(t.start_time, t.end_time));
+            return `
+              <div class="rounded-2xl bg-[var(--card)] border ${isUn ? 'border-[var(--error)]' : isCan ? 'border-dashed opacity-80' : 'border-[var(--border)]'} p-3.5 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-mono font-bold">${formatTimeRange(t.start_time, t.end_time)} (${dur})</span>
+                    ${st ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${st.color}">${escapeHtml(st.name)}</span>` : `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--error)] text-white">未割り当て</span>`}
+                    ${t.is_external_support ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">他事業所支援</span>` : ''}
+                  </div>
+                </div>
+                ${isUn && prevSt ? `<div class="text-[11px] font-bold text-[var(--error)]">[元担当: ${escapeHtml(prevSt.name)}(欠勤)]</div>` : ''}
+                ${isCan && t.cancel_reason ? `<div class="text-[11px] font-bold text-[var(--muted-foreground)]">キャンセル理由: ${escapeHtml(t.cancel_reason)}</div>` : ''}
+                <div>
+                  <div class="flex items-center gap-1.5"><span class="font-bold text-sm ${(isDone||isCan) ? 'line-through text-[var(--muted-foreground)]' : ''}">${escapeHtml(cli.name)} 様</span><span class="text-[10px] px-1.5 rounded bg-[var(--background)] border border-[var(--border)]">${escapeHtml(cli.area_tag)}</span></div>
+                  <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(t.care_content)}</div>
+                </div>
+                <div class="flex items-center gap-1.5 pt-1 border-t border-[var(--border)]">
+                  ${!isCan ? `<button onclick="openAssignSheet('${t.id}')" class="chip-btn flex-1 py-1.5 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-[11px] font-bold">担当変更</button>` : ''}
+                  <button onclick="openCancelReasonModal('${t.id}')" class="chip-btn px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[11px]">${isCan ? '解除' : 'キャンセル'}</button>
+                  <button onclick="openTaskFormModal('${t.id}')" class="chip-btn px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[11px]">編集/削除</button>
+                  ${!isCan ? `<button onclick="toggleTaskComplete('${t.id}')" class="chip-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold ${isDone ? 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]' : 'bg-[var(--success)] text-white'}">${isDone ? '戻す' : '完了'}</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderMobileWeekView() {
+      const wk = getWeekObjForDate(state.selectedDate);
+      const published = isWeekPublished(wk.key);
+      const weekSwitcher = `
+        <div class="flex p-0.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-bold">
+          ${WEEKS.map(w => `
+            <button onclick="state.selectedDate='${w.dates.includes(TODAY) ? TODAY : w.dates[0]}';render()" class="flex-1 py-1.5 rounded-lg ${wk.key===w.key ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}">${w.label}</button>
+          `).join('')}
+        </div>
+      `;
+
+      if (!isAdmin()) {
+        if (!published) {
+          return `${weekSwitcher}<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-6 text-center text-xs text-[var(--muted-foreground)]">📝 ${wk.label} のシフトは管理者作成中（未公開）です</div>`;
+        }
+        const targetId = state.viewerStaffId;
+        return `
+          ${weekSwitcher}
+          <div class="space-y-2">
+            ${wk.dates.map(d => {
+              const sc = state.schedules.find(s => s.staff_id === targetId && s.target_date === d);
+              const abs = sc && sc.work_status === 'absent';
+              const tasks = state.tasks.filter(t => t.visit_date === d && t.staff_id === targetId).sort((a,b) => toMin(a.start_time) - toMin(b.start_time));
+              return `
+                <div onclick="goToMobileDate('${d}')" class="cursor-pointer rounded-2xl bg-[var(--card)] border ${d===TODAY ? 'border-[var(--primary)]' : 'border-[var(--border)]'} p-3 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold ${d===TODAY ? 'text-[var(--primary)]' : ''}">${formatDateJP(d)}${d===TODAY ? '（今日）' : ''}</span>
+                    ${abs ? `<span class="text-[11px] px-2 py-0.5 rounded bg-[var(--background)] text-[var(--muted-foreground)] font-bold">${sc.leave_type==='am' ? '午前休' : sc.leave_type==='pm' ? '午後休' : '休'}</span>` : `<span class="text-[11px] font-bold text-[var(--muted-foreground)]">${tasks.filter(t=>t.status!=='cancelled').length} 件 ›</span>`}
+                  </div>
+                  ${tasks.length > 0 ? `<div class="space-y-1">${tasks.map(t => {
+                    const cli = getClient(t.client_id);
+                    return `<div class="text-xs flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[var(--background)] ${t.status==='cancelled' ? 'opacity-60 line-through' : ''}"><span class="font-mono text-[11px] shrink-0">${formatTimeRange(t.start_time,t.end_time)}</span><span class="flex-1 truncate font-medium">${escapeHtml(cli.name)} (${escapeHtml(cli.area_tag)})</span><span class="text-[10px] shrink-0 ${t.status==='completed' ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}">${t.status==='cancelled' ? '中止' : t.status==='completed' ? '済' : '予定'}</span></div>`;
+                  }).join('')}</div>` : `<div class="text-[11px] text-[var(--muted-foreground)]">${abs ? '休暇設定' : '予定なし'}</div>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      return `
+        ${weekSwitcher}
+        <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-x-auto">
+          <table class="w-full text-center border-collapse text-[11px]">
+            <thead>
+              <tr class="border-b border-[var(--border)] bg-[var(--background)]">
+                <th class="p-2 text-left font-bold min-w-[68px]">職員</th>
+                ${wk.dates.map(d => `<th class="p-1.5 font-bold ${d===TODAY ? 'text-[var(--primary)]' : ''}">${formatDateJP(d).replace('(','<br>(')}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-b border-[var(--border)]">
+                <td class="p-2 text-left font-bold text-[var(--error)]">未割当</td>
+                ${wk.dates.map(d => {
+                  const cnt = state.tasks.filter(t => t.visit_date === d && t.status === 'unassigned').length;
+                  return `<td onclick="goToMobileDate('${d}','unassigned')" class="p-1.5 cursor-pointer hover:bg-[var(--background)]">${cnt>0 ? `<span class="inline-block px-1.5 py-0.5 rounded bg-[var(--error)] text-white font-bold">${cnt}</span>` : '-'}</td>`;
+                }).join('')}
+              </tr>
+              ${state.staff.map(st => `
+                <tr class="border-b border-[var(--border)] last:border-b-0">
+                  <td class="p-2 text-left font-bold truncate"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${st.color}"></span>${escapeHtml(st.name.split(' ')[0])}</td>
+                  ${wk.dates.map(d => {
+                    const abs = isStaffAbsent(st.id, d);
+                    const cnt = state.tasks.filter(t => t.visit_date === d && t.staff_id === st.id && t.status !== 'cancelled').length;
+                    return abs ? `<td onclick="goToMobileDate('${d}','${st.id}')" class="p-1.5 cursor-pointer bg-[var(--background)] text-[var(--muted-foreground)] font-bold">休</td>`
+                      : `<td onclick="goToMobileDate('${d}','${st.id}')" class="p-1.5 cursor-pointer hover:bg-[var(--background)]">${cnt>0 ? `<strong>${cnt}</strong>` : `<span class="text-[var(--muted-foreground)]">0</span>`}</td>`;
+                  }).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderMobileMonthView() {
+      const cells = [null, null];
+      for (let d = 1; d <= 31; d++) cells.push(`2026-12-${String(d).padStart(2,'0')}`);
+      const targetId = state.viewerStaffId;
+      return `
+        <div class="flex items-center justify-between px-1">
+          <span class="font-bold text-sm">2026年12月</span>
+          <span class="text-[11px] text-[var(--muted-foreground)]">${isAdmin() ? '全体件数＋未割当' : `${escapeHtml(getStaff(targetId).name)} の件数`}</span>
+        </div>
+        <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-2">
+          <div class="grid grid-cols-7 text-center text-[11px] font-bold text-[var(--muted-foreground)] pb-1.5 border-b border-[var(--border)]">
+            <span class="text-[var(--error)]">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-[var(--primary)]">土</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1 pt-1.5">
+            ${cells.map(iso => {
+              if (!iso) return `<div class="h-14"></div>`;
+              const dayNum = Number(iso.slice(-2));
+              const isToday = iso === TODAY;
+              const wk = getWeekObjForDate(iso);
+              if (!isAdmin()) {
+                const pub = isWeekPublished(wk.key);
+                const cnt = pub ? state.tasks.filter(t => t.visit_date === iso && t.staff_id === targetId && t.status !== 'cancelled').length : 0;
+                const abs = isStaffAbsent(targetId, iso);
+                return `<button onclick="goToMobileDate('${iso}')" class="h-14 rounded-xl p-1 flex flex-col items-center justify-between border ${isToday ? 'border-[var(--primary)] bg-[var(--background)]' : 'border-transparent hover:bg-[var(--background)]'}"><span class="text-[11px] font-bold ${isToday ? 'text-[var(--primary)]' : ''}">${dayNum}</span>${abs ? `<span class="text-[10px] text-[var(--muted-foreground)] font-bold">休</span>` : !pub ? `<span class="text-[9px] text-[var(--muted-foreground)]">未公開</span>` : cnt>0 ? `<span class="text-[11px] font-bold px-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">${cnt}件</span>` : `<span class="text-[10px] text-[var(--muted-foreground)]">-</span>`}</button>`;
+              }
+              const allCnt = state.tasks.filter(t => t.visit_date === iso && t.status !== 'cancelled').length;
+              const unCnt = state.tasks.filter(t => t.visit_date === iso && t.status === 'unassigned').length;
+              return `<button onclick="goToMobileDate('${iso}','all')" class="h-14 rounded-xl p-1 flex flex-col items-center justify-between border ${isToday ? 'border-[var(--primary)] bg-[var(--background)]' : 'border-transparent hover:bg-[var(--background)]'}"><span class="text-[11px] font-bold ${isToday ? 'text-[var(--primary)]' : ''}">${dayNum}</span><div class="flex flex-col items-center leading-tight">${allCnt>0 ? `<span class="text-[10px] font-bold">${allCnt}件</span>` : `<span class="text-[10px] text-[var(--muted-foreground)]">-</span>`}${unCnt>0 ? `<span class="text-[9px] font-bold px-1 rounded bg-[var(--error)] text-white">未${unCnt}</span>` : ''}</div></button>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- Shared Views: Leave / Clients / Staff ----------
+    function renderLeaveTab() {
+      const u = currentUser();
+      const myReqs = state.leaveRequests.filter(r => r.staff_id === u.id);
+      const pendingAll = state.leaveRequests.filter(r => r.status === 'pending');
+      const badge = (s) => s === 'approved' ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--success)] text-white">承認済</span>` : s === 'rejected' ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--error)] text-white">却下</span>` : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--warning)] text-white">申請中</span>`;
+
+      let html = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-bold text-sm">休み申請・承認</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">終日(1.0日)・午前/午後休(0.5日)対応</div>
+            </div>
+            <button onclick="openNewLeaveModal()" class="chip-btn px-3 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">＋ 休み申請</button>
+          </div>
+      `;
+
+      if (isAdmin()) {
+        html += `
+          <section class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span>承認待ちの申請（管理者）</span><span class="text-[var(--warning)]">${pendingAll.length} 件</span>
+            </div>
+            ${pendingAll.length === 0 ? `<div class="text-xs text-[var(--muted-foreground)] text-center py-3">承認待ちはありません</div>` : pendingAll.map(r => {
+              const st = getStaff(r.staff_id);
+              return `
+                <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${st.color}"></span>${escapeHtml(st.name)}${r.staff_id===u.id ? ' <span class="text-[10px] text-[var(--muted-foreground)]">(自己承認可)</span>' : ''}</span>
+                    <span class="text-[10px] text-[var(--muted-foreground)]">${r.created_at}</span>
+                  </div>
+                  <div class="text-xs font-bold">📅 ${formatDateJP(r.start_date)}${r.start_date!==r.end_date ? '〜'+formatDateJP(r.end_date) : ''} ／ ${leaveTypeLabel(r.leave_type)}</div>
+                  <div class="text-xs text-[var(--muted-foreground)]">理由：${escapeHtml(r.reason)}</div>
+                  <div class="flex gap-2">
+                    <button onclick="rejectLeaveRequest('${r.id}')" class="chip-btn flex-1 py-1.5 rounded-xl border border-[var(--error)] text-[var(--error)] text-xs font-bold">却下</button>
+                    <button onclick="openApproveLeaveModal('${r.id}')" class="chip-btn flex-1 py-1.5 rounded-xl bg-[var(--success)] text-white text-xs font-bold">承認する</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </section>
+        `;
+      }
+
+      html += `
+        <section class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-2">
+          <div class="text-xs font-bold">あなたの申請履歴</div>
+          ${myReqs.length === 0 ? `<div class="text-xs text-[var(--muted-foreground)] text-center py-3">申請履歴はありません</div>` : myReqs.map(r => {
+            const rev = r.reviewed_by ? getStaff(r.reviewed_by) : null;
+            return `
+              <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold">${formatDateJP(r.start_date)}${r.start_date!==r.end_date ? '〜'+formatDateJP(r.end_date) : ''} (${leaveTypeLabel(r.leave_type)})</span>
+                  ${badge(r.status)}
+                </div>
+                <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(r.reason)}</div>
+                ${rev ? `<div class="text-[10px] text-[var(--muted-foreground)]">処理者: ${escapeHtml(rev.name)} (${r.reviewed_at})</div>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </section>
+      </div>`;
+      return html;
+    }
+
+    function openNewLeaveModal() {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop ${state.deviceMode==='mobile' ? 'sheet-mode' : ''}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-sm">休み申請の作成</div>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg text-xs border border-[var(--border)]">✕</button>
+            </div>
+            <form class="space-y-3 text-xs" onsubmit="submitLeaveRequest(event)">
+              <div>
+                <label class="block font-semibold mb-1">休暇区分</label>
+                <select id="lr-type" onchange="toggleLeaveEndInput()" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  <option value="full">終日休（1.0日・複数日指定可）</option>
+                  <option value="am">午前休（0.5日・単日のみ）</option>
+                  <option value="pm">午後休（0.5日・単日のみ）</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-semibold mb-1">開始日</label>
+                  <input id="lr-start" type="date" value="2026-12-09" onchange="syncHalfLeaveDate()" required class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">終了日</label>
+                  <input id="lr-end" type="date" value="2026-12-09" required class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+                </div>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">理由メモ（任意）</label>
+                <input id="lr-reason" type="text" placeholder="例：私用のため / 有給希望" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+              </div>
+              <button type="submit" class="chip-btn w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">休み申請を送信</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+    function toggleLeaveEndInput() {
+      const t = document.getElementById('lr-type').value;
+      const end = document.getElementById('lr-end');
+      const start = document.getElementById('lr-start');
+      if (t !== 'full') { end.value = start.value; end.disabled = true; end.style.opacity = '0.5'; }
+      else { end.disabled = false; end.style.opacity = '1'; }
+    }
+    function syncHalfLeaveDate() {
+      const t = document.getElementById('lr-type').value;
+      if (t !== 'full') document.getElementById('lr-end').value = document.getElementById('lr-start').value;
+    }
+
+    function renderClients() {
+      return `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="font-bold text-sm">訪問先マスタ・現場メモ</div>
+            <span class="text-[11px] text-[var(--muted-foreground)]">${isAdmin() ? '管理者：全編集可' : '一般：メモ追記可'}</span>
+          </div>
+          <div class="space-y-2">
+            ${state.clients.map(c => `
+              <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-1.5"><span class="font-bold text-sm">${escapeHtml(c.name)} 様</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">${escapeHtml(c.area_tag)}</span></div>
+                  <button onclick="showToast('Googleマップ起動（デモ）: ${escapeHtml(c.address)}')" class="text-xs text-[var(--link)] font-bold">📍 地図</button>
+                </div>
+                <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(c.address)} / ${escapeHtml(c.phone)}</div>
+                <div class="text-xs p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">${escapeHtml(c.notes)}</div>
+                <div class="flex justify-end"><button onclick="openClientMemoModal('${c.id}')" class="chip-btn px-3 py-1 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold">メモ編集</button></div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStaffManagement() {
+      return `
+        <div class="space-y-3">
+          <div class="font-bold text-sm">職員アカウント・当日直接シフト管理</div>
+          <div class="space-y-2">
+            ${state.staff.map(st => {
+              const abs = isStaffAbsent(st.id, TODAY);
+              const pinVis = Boolean(state.showPins[st.id]);
+              return `
+                <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <div class="w-8 h-8 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0" style="background:${st.color}">${escapeHtml(st.name.slice(0,1))}</div>
+                      <div class="min-w-0">
+                        <div class="font-bold text-sm truncate">${escapeHtml(st.name)}</div>
+                        <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(st.title)} / ID: <span class="font-mono">${st.login_id}</span></div>
+                      </div>
+                    </div>
+                    <button onclick="toggleStaffWorkStatus('${st.id}','${TODAY}')" class="chip-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border ${abs ? 'bg-[var(--error)] text-white border-[var(--error)]' : 'bg-[var(--background)] border-[var(--border)]'}">${abs ? '🔴 休暇中' : '🟢 出勤→休暇'}</button>
+                  </div>
+                  <div class="flex justify-end pt-1 border-t border-[var(--border)]">
+                    <button onclick="state.showPins['${st.id}']=!state.showPins['${st.id}'];render()" class="font-mono text-[11px] px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">PIN: ${pinVis ? st.pin : '••••'} ${pinVis ? '隠す' : '表示'}</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- Shared Modals ----------
+    function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+    function openAssignSheet(taskId) {
+      if (!isAdmin()) return;
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const cli = getClient(task.client_id);
+      const candidates = evaluateCandidates(task);
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop ${state.deviceMode==='mobile' ? 'sheet-mode' : ''}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="font-bold text-sm">担当者の割り当て・変更</div>
+                <div class="text-xs text-[var(--muted-foreground)]">${formatDateJP(task.visit_date)} ${formatTimeRange(task.start_time, task.end_time)} / ${escapeHtml(cli.name)}様（${escapeHtml(cli.area_tag)}）</div>
+              </div>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg text-xs border border-[var(--border)]">✕</button>
+            </div>
+            <div class="space-y-2">
+              ${candidates.map(c => renderCandidateRow(c, task, false)).join('')}
+              <button onclick="assignTaskToStaff('${task.id}', null, false)" class="chip-btn w-full p-2.5 rounded-xl border border-dashed border-[var(--error)] text-[var(--error)] text-xs font-bold text-center">未割り当てに戻す</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCandidateRow(c, task, fromTriage) {
+      const isAbs = c.status === 'absent', isBusy = c.status === 'busy', isCur = task.staff_id === c.staff.id;
+      const badge = isAbs ? `<span class="text-[11px] font-bold text-[var(--error)]">🔴 休暇（選択不可）</span>` : isBusy ? `<span class="text-[11px] font-bold text-[var(--warning)]">🟡 重複注意</span>` : `<span class="text-[11px] font-bold text-[var(--success)]">🟢 空き</span>`;
+      const prevT = c.prevTask ? `${c.prevTask.end_time}まで ${c.prevArea}` : '事業所スタート';
+      const nextT = c.nextTask ? `${c.nextTask.start_time}から ${c.nextArea}` : '予定なし';
+      return `
+        <button ${isAbs ? 'disabled' : `onclick="assignTaskToStaff('${task.id}','${c.staff.id}',${fromTriage})"`}
+          class="w-full text-left p-3 rounded-xl border space-y-1 ${isAbs ? 'bg-[var(--background)] border-[var(--border)] opacity-50 cursor-not-allowed' : isCur ? 'bg-[var(--background)] border-2 border-[var(--primary)]' : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'}">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${c.staff.color}"></span>
+              <span class="font-bold text-xs">${escapeHtml(c.staff.name)}</span>
+              <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--card)] border border-[var(--border)]">日${formatHours(c.dayMin)} / 週${formatHours(c.weekMin)}</span>
+              ${c.sameArea && !isAbs ? `<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">★同じエリア</span>` : ''}
+            </div>
+            ${badge}
+          </div>
+          <div class="text-[11px] text-[var(--muted-foreground)] pl-4">${isAbs ? '※ 休暇設定中のため選択不可' : `前: ${escapeHtml(prevT)} ／ 後: ${escapeHtml(nextT)}`}</div>
+        </button>
+      `;
+    }
+
+    function openTriageModal(weekKey) {
+      const list = getUnassignedForWeek(weekKey || WEEK_THIS.key);
+      if (list.length === 0) { showToast('未割り当てタスクはありません'); return; }
+      if (state.triageIndex >= list.length) state.triageIndex = 0;
+      const task = list[state.triageIndex];
+      const cli = getClient(task.client_id);
+      const candidates = evaluateCandidates(task);
+      const dur = formatHours(durationMinutes(task.start_time, task.end_time));
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop ${state.deviceMode==='mobile' ? 'sheet-mode' : ''}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--error)] text-white">連続トリアージ (${state.triageIndex+1}/${list.length})</span>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg text-xs border border-[var(--border)]">閉じる</button>
+            </div>
+            <div class="p-3 rounded-2xl bg-[var(--background)] border-2 border-[var(--error)] space-y-1">
+              <div class="flex items-center justify-between text-xs font-mono font-bold">
+                <span>${formatDateJP(task.visit_date)} ${formatTimeRange(task.start_time, task.end_time)} (${dur})</span>
+                <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)]">${escapeHtml(cli.area_tag)}</span>
+              </div>
+              <div class="font-bold text-sm">${escapeHtml(cli.name)} 様</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(task.care_content)}</div>
+            </div>
+            <div class="space-y-2">${candidates.map(c => renderCandidateRow(c, task, true)).join('')}</div>
+            <div class="flex justify-between pt-2 border-t border-[var(--border)]">
+              <button onclick="state.triageIndex=Math.max(0,state.triageIndex-1);openTriageModal('${weekKey}')" class="px-3 py-1.5 rounded-xl border border-[var(--border)] text-xs font-bold" ${state.triageIndex===0 ? 'disabled style="opacity:0.4"' : ''}>← 前へ</button>
+              <button onclick="state.triageIndex=Math.min(${list.length-1},state.triageIndex+1);openTriageModal('${weekKey}')" class="px-3 py-1.5 rounded-xl border border-[var(--border)] text-xs font-bold" ${state.triageIndex>=list.length-1 ? 'disabled style="opacity:0.4"' : ''}>スキップ →</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function applyShiftPreset(s, e) {
+      document.getElementById('tf-start').value = s;
+      document.getElementById('tf-end').value = e;
+    }
+
+    function openTaskFormModal(taskId = null, defaultDateOverride = null) {
+      if (!isAdmin()) return;
+      const editing = taskId ? state.tasks.find(t => t.id === taskId) : null;
+      const defDate = editing ? editing.visit_date : (defaultDateOverride || state.selectedDate);
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop ${state.deviceMode==='mobile' ? 'sheet-mode' : ''}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-sm">${editing ? '訪問タスクの編集・削除' : '訪問タスクの新規作成'}</div>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg text-xs border border-[var(--border)]">✕</button>
+            </div>
+            <form class="space-y-3 text-xs" onsubmit="submitTaskForm(event,'${editing ? editing.id : ''}')">
+              <div>
+                <label class="block font-semibold mb-1">訪問日（変更すると下の休暇可否をリアルタイム更新）</label>
+                <input id="tf-date" type="date" value="${defDate}" onchange="refreshStaffOptionsInForm()" required class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">時間帯プリセット</label>
+                <div class="flex flex-wrap gap-1">
+                  ${SHIFT_PRESETS.map(p => `<button type="button" onclick="applyShiftPreset('${p.start}','${p.end}')" class="px-2 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-[10px]">${p.label}</button>`).join('')}
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div><label class="block font-semibold mb-1">開始時間</label><input id="tf-start" type="time" value="${editing ? editing.start_time : '10:00'}" required class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" /></div>
+                <div><label class="block font-semibold mb-1">終了時間</label><input id="tf-end" type="time" value="${editing ? editing.end_time : '16:00'}" required class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" /></div>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">訪問先</label>
+                <select id="tf-client" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  ${state.clients.map(c => `<option value="${c.id}" ${editing && editing.client_id===c.id ? 'selected' : ''}>${escapeHtml(c.name)} 様（${escapeHtml(c.area_tag)}）</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">担当職員 <span class="text-[10px] text-[var(--error)]">※動的バリデーション有効</span></label>
+                <select id="tf-staff" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]"></select>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">支援・ケア内容</label>
+                <input id="tf-care" type="text" value="${editing ? escapeHtml(editing.care_content) : ''}" placeholder="例：身体介護・食事介助・見守り" required class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+              </div>
+              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] cursor-pointer">
+                <input id="tf-ext" type="checkbox" ${editing && editing.is_external_support ? 'checked' : ''} />
+                <span><strong>他事業所支援（コピー対象外タグ）</strong>：翌週の前週コピーから除外</span>
+              </label>
+              <div class="flex gap-2 pt-1">
+                ${editing ? `<button type="button" onclick="confirmDeleteTask('${editing.id}')" class="chip-btn px-3 py-2.5 rounded-xl border border-[var(--error)] text-[var(--error)] font-bold">誤作成を削除</button>` : ''}
+                <button type="submit" class="chip-btn flex-1 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">${editing ? '変更を保存' : 'タスクを作成'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+      refreshStaffOptionsInForm(editing ? editing.staff_id : '');
+    }
+
+    function refreshStaffOptionsInForm(preselected = null) {
+      const date = document.getElementById('tf-date').value;
+      const sel = document.getElementById('tf-staff');
+      const cur = preselected !== null ? preselected : sel.value;
+      let html = `<option value="">未割り当て</option>`;
+      state.staff.forEach(st => {
+        const abs = isStaffAbsent(st.id, date);
+        html += `<option value="${st.id}" ${abs ? 'disabled' : ''} ${!abs && cur===st.id ? 'selected' : ''}>${escapeHtml(st.name)}${abs ? ' 🔴 休暇（選択不可）' : ''}</option>`;
+      });
+      sel.innerHTML = html;
+    }
+
+    function submitTaskForm(e, editingId) {
+      e.preventDefault();
+      const visit_date = document.getElementById('tf-date').value;
+      const start_time = document.getElementById('tf-start').value;
+      const end_time = document.getElementById('tf-end').value;
+      const client_id = document.getElementById('tf-client').value;
+      const staff_id = document.getElementById('tf-staff').value || null;
+      const care_content = document.getElementById('tf-care').value.trim();
+      const is_external_support = document.getElementById('tf-ext').checked;
+
+      const val = validateAssignment(staff_id, visit_date);
+      if (!val.ok) { showToast(val.message, false, true); return; }
+
+      if (editingId) {
+        const t = state.tasks.find(x => x.id === editingId);
+        const oldStaff = t.staff_id;
+        Object.assign(t, { visit_date, start_time, end_time, client_id, staff_id, care_content, is_external_support });
+        if (t.status !== 'completed' && t.status !== 'cancelled') t.status = staff_id ? 'assigned' : 'unassigned';
+        if (isWeekPublished(getWeekObjForDate(visit_date).key)) t.is_modified = true;
+        if (oldStaff) notifyWeeklyShiftChange(oldStaff, visit_date);
+        if (staff_id) notifyWeeklyShiftChange(staff_id, visit_date);
+        closeModal(); render();
+        showToast('タスクを更新しました');
+      } else {
+        state.tasks.push({
+          id: 'tsk_' + Date.now(), client_id, staff_id, previous_staff_id: null,
+          visit_date, start_time, end_time, care_content, is_external_support,
+          status: staff_id ? 'assigned' : 'unassigned', cancel_reason: '',
+          is_modified: isWeekPublished(getWeekObjForDate(visit_date).key),
+        });
+        if (staff_id) notifyWeeklyShiftChange(staff_id, visit_date);
+        closeModal(); render();
+        showToast('新規タスクを作成しました');
+      }
+    }
+
+    function openClientMemoModal(cid) {
+      const cli = getClient(cid);
+      if (!cli) return;
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop ${state.deviceMode==='mobile' ? 'sheet-mode' : ''}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div><div class="font-bold text-sm">${escapeHtml(cli.name)} 様（${escapeHtml(cli.area_tag)}）</div><div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(cli.address)}</div></div>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg text-xs border border-[var(--border)]">✕</button>
+            </div>
+            <textarea id="client-memo-input" rows="4" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)]">${escapeHtml(cli.notes)}</textarea>
+            <div class="flex gap-2">
+              <button onclick="showToast('Googleマップ起動（デモ）: ${escapeHtml(cli.address)}')" class="chip-btn px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold">📍 地図</button>
+              <button onclick="getClient('${cli.id}').notes=document.getElementById('client-memo-input').value.trim();closeModal();render();showToast('現場メモを保存しました')" class="chip-btn flex-1 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">メモを保存</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openLoginModal() {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+          <div class="modal-panel p-5 space-y-4">
+            <div class="text-center space-y-1">
+              <div class="w-11 h-11 mx-auto rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold">VC</div>
+              <div class="font-bold text-base">メール不要・かんたんログイン</div>
+              <div class="text-xs text-[var(--muted-foreground)]">事業所ID ＋ ログインID ＋ 4桁PIN</div>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <div><label class="block font-semibold mb-1">事業所識別子</label><input type="text" value="sakura-judo-001" readonly class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono" /></div>
+              <div><label class="block font-semibold mb-1">ログインID</label><select id="login-staff-select" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono">${state.staff.map(s=>`<option value="${s.id}" ${s.id===state.currentUserId?'selected':''}>${s.login_id}（${escapeHtml(s.name)} / ${s.role==='admin'?'管理者':'一般'}）</option>`).join('')}</select></div>
+              <div><label class="block font-semibold mb-1">4桁PINコード</label><input type="password" value="1234" maxlength="4" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono tracking-widest text-center text-base" /></div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="closeModal()" class="chip-btn px-3 py-2.5 rounded-xl border border-[var(--border)] text-xs font-bold">閉じる</button>
+              <button onclick="switchUser(document.getElementById('login-staff-select').value)" class="chip-btn flex-1 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">ログインする</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- Responsive Viewport Auto-Switch (DevTools Device Toolbar compatible) ----------
+    let lastViewportIsMobile = window.innerWidth < 768;
+
+    function toggleMobileDemoBar() {
+      state.mobileDemoOpen = !state.mobileDemoOpen;
+      render();
+    }
+
+    function syncViewportMode() {
+      const isMobileNow = window.innerWidth < 768;
+      const badge = document.getElementById('viewport-badge');
+      if (badge) badge.textContent = `${window.innerWidth}px (${isMobileNow ? 'スマホ幅' : 'PC幅'})`;
+      if (isMobileNow !== lastViewportIsMobile) {
+        lastViewportIsMobile = isMobileNow;
+        state.deviceMode = isMobileNow ? 'mobile' : 'pc';
+        state.mobileDemoOpen = false;
+        state.lastScrolledTimelineKey = null;
+        closeModal();
+        render();
+      }
+    }
+
+    window.addEventListener('resize', syncViewportMode);
+    if (window.matchMedia) {
+      const mql = window.matchMedia('(max-width: 767px)');
+      if (mql.addEventListener) mql.addEventListener('change', syncViewportMode);
+      else if (mql.addListener) mql.addListener(syncViewportMode);
+    }
+
+    // ---------- Top Bar & Main Render ----------
+    function render() {
+      const isMobileViewport = window.innerWidth < 768;
+      const badge = document.getElementById('viewport-badge');
+      if (badge) badge.textContent = `${window.innerWidth}px (${isMobileViewport ? 'スマホ幅' : 'PC幅'})`;
+
+      const demoBody = document.getElementById('demo-controls-body');
+      const mobileDrawerBtn = document.getElementById('btn-mobile-drawer');
+      if (demoBody) {
+        if (isMobileViewport && !state.mobileDemoOpen) demoBody.classList.add('hidden');
+        else demoBody.classList.remove('hidden');
+      }
+      if (mobileDrawerBtn) {
+        mobileDrawerBtn.textContent = state.mobileDemoOpen ? '✕ 閉じる' : `⚙ ${currentUser().name}`;
+      }
+
+      const bm = document.getElementById('btn-mode-mobile');
+      const bp = document.getElementById('btn-mode-pc');
+      if (bm && bp) {
+        bm.className = `chip-btn px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 ${state.deviceMode==='mobile' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}`;
+        bp.className = `chip-btn px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 ${state.deviceMode==='pc' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}`;
+      }
+
+      document.getElementById('role-switcher').innerHTML = state.staff.map(st => {
+        const active = st.id === state.currentUserId;
+        const abs = isStaffAbsent(st.id, TODAY);
+        return `
+          <button onclick="switchUser('${st.id}')" class="chip-btn px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center gap-1.5 ${
+            active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'
+          }">
+            <span class="w-2 h-2 rounded-full" style="background:${st.color}"></span>
+            <span>${escapeHtml(st.name)}</span>
+            <span class="opacity-75 text-[10px]">${st.role==='admin' ? '管理者' : '一般'}${abs ? '・休' : ''}</span>
+          </button>
+        `;
+      }).join('');
+
+      const host = document.getElementById('workspace-host');
+      host.innerHTML = state.deviceMode === 'pc' ? renderPCApp() : renderMobileApp();
+
+      if (state.deviceMode === 'mobile' && state.activeTab === 'schedule' && state.scheduleView === 'day' && (!isAdmin() || state.adminDayMode === 'timeline')) {
+        const key = `${state.currentUserId}_${state.viewerStaffId}_${state.adminDayMode}_${state.selectedDate}`;
+        if (state.lastScrolledTimelineKey !== key) {
+          state.lastScrolledTimelineKey = key;
+          setTimeout(() => {
+            const box = document.getElementById('timeline-scroll-box');
+            if (box) box.scrollTop = state.selectedDate === TODAY ? Math.max(0, Math.round((CURRENT_TIME_MIN - 150) * (PX_PER_HOUR / 60))) : 9 * PX_PER_HOUR;
+          }, 30);
+        }
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>
