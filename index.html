@@ -2,7 +2,11 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="重度訪問シフト" />
   <title>VisitCareSchedule v1.7 プロトタイプ（スマホ＆PC両対応）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -63,11 +67,15 @@
       display: flex;
       position: relative;
     }
+    .mobile-bottom-nav {
+      padding-bottom: max(6px, env(safe-area-inset-bottom));
+    }
     @media (max-width: 767px) {
       .page-wrapper {
         height: 100dvh;
         min-height: 100dvh;
         padding: 0;
+        padding-top: env(safe-area-inset-top);
         gap: 0;
         overflow: hidden;
       }
@@ -111,9 +119,40 @@
       background: var(--border);
       border-radius: 999px;
     }
+    .timeline-scroll {
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+    }
+    .timeline-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .timeline-scroll::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
     .timeline-grid {
       position: relative;
       height: 1152px; /* 48px/h x 24h */
+      display: flex;
+      min-width: 100%;
+    }
+    .timeline-axis {
+      position: sticky;
+      left: 0;
+      z-index: 35;
+      width: 48px;
+      flex-shrink: 0;
+      background: var(--card);
+      border-right: 1px solid var(--border);
+    }
+    .timeline-axis-hour {
+      height: 48px;
+      position: relative;
+      border-top: 1px solid var(--border);
+    }
+    .timeline-canvas {
+      position: relative;
+      flex: 1;
+      height: 1152px;
     }
     .timeline-hour-row {
       height: 48px;
@@ -123,7 +162,7 @@
     .timeline-half-line {
       position: absolute;
       top: 24px;
-      left: 52px;
+      left: 0;
       right: 0;
       border-top: 1px dashed var(--border);
       opacity: 0.4;
@@ -157,6 +196,7 @@
     .modal-backdrop.sheet-mode .modal-panel {
       max-width: 430px;
       border-radius: 20px 20px 0 0;
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
     }
     @keyframes popIn {
       from { transform: translateY(16px); opacity: 0.5; }
@@ -183,7 +223,6 @@
         <div class="flex items-center gap-1.5">
           <span id="viewport-badge" class="hidden sm:inline-block text-[10px] font-mono px-2 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]"></span>
 
-          <!-- Device Mode Switcher (visible on PC, or inside collapsible drawer on mobile) -->
           <div class="hidden md:flex items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)]">
             <button id="btn-mode-mobile" onclick="setDeviceMode('mobile')" class="chip-btn px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1">
               📱 スマホ
@@ -200,7 +239,6 @@
             初期化
           </button>
 
-          <!-- Mobile Compact Toggle -->
           <button id="btn-mobile-drawer" onclick="toggleMobileDemoBar()" class="md:hidden chip-btn px-2.5 py-1 rounded-lg text-xs font-bold border border-[var(--border)] bg-[var(--background)]">
             ⚙ ロール切替
           </button>
@@ -255,7 +293,7 @@
     const INITIAL_DATA = () => ({
       deviceMode: (typeof window !== 'undefined' && window.innerWidth < 768) ? 'mobile' : 'pc',
       mobileDemoOpen: false,
-      currentUserId: 'stf_nishimura',
+      currentUserId: 'stf_admin1',
       activeTab: 'home',
       scheduleView: 'day',
       adminDayMode: 'kanban',
@@ -276,8 +314,8 @@
       lastScrolledTimelineKey: null,
 
       staff: [
-        { id: 'stf_nishimura', name: '西村', role: 'admin', title: '管理者', login_id: 'nishimura', pin: '1234', color: '#2563eb' },
-        { id: 'stf_nakagawa', name: '中川', role: 'admin', title: '管理者', login_id: 'nakagawa', pin: '5678', color: '#0284c7' },
+        { id: 'stf_admin1', name: '佐藤 健一', role: 'admin', title: '管理者', login_id: 'sato', pin: '1234', color: '#2563eb' },
+        { id: 'stf_admin2', name: '木村 由美', role: 'admin', title: '管理者', login_id: 'kimura', pin: '5678', color: '#0284c7' },
         { id: 'stf_1', name: '田中 花子', role: 'staff', title: 'ヘルパー', login_id: 'tanaka', pin: '2468', color: '#0d9488' },
         { id: 'stf_2', name: '鈴木 一郎', role: 'staff', title: 'ヘルパー', login_id: 'suzuki', pin: '3579', color: '#d97706' },
         { id: 'stf_3', name: '高橋 美咲', role: 'staff', title: 'ヘルパー', login_id: 'takahashi', pin: '8080', color: '#7c3aed' },
@@ -288,20 +326,20 @@
         { staff_id: 'stf_1', target_date: '2026-12-02', work_status: 'absent', leave_type: 'am' },
       ],
       weeklyShifts: [
-        { week_start_date: WEEK_THIS.key, publish_status: 'published', published_at: '11/28 17:00', published_by: 'stf_nishimura' },
+        { week_start_date: WEEK_THIS.key, publish_status: 'published', published_at: '11/28 17:00', published_by: 'stf_admin1' },
         { week_start_date: WEEK_NEXT.key, publish_status: 'draft', published_at: null, published_by: null },
       ],
       weeklyConfirmations: [
-        { staff_id: 'stf_nishimura', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 09:00', has_unconfirmed_change: false },
-        { staff_id: 'stf_nakagawa', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 10:15', has_unconfirmed_change: false },
+        { staff_id: 'stf_admin1', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 09:00', has_unconfirmed_change: false },
+        { staff_id: 'stf_admin2', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 10:15', has_unconfirmed_change: false },
         { staff_id: 'stf_1', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 18:20', has_unconfirmed_change: false },
         { staff_id: 'stf_2', week_start_date: WEEK_THIS.key, confirmed_at: null, has_unconfirmed_change: false },
         { staff_id: 'stf_3', week_start_date: WEEK_THIS.key, confirmed_at: '11/29 19:00', has_unconfirmed_change: false },
       ],
       leaveRequests: [
         { id: 'lr_1', staff_id: 'stf_2', start_date: '2026-12-08', end_date: '2026-12-08', leave_type: 'full', reason: '通院のためお休み希望', status: 'pending', reviewed_by: null, reviewed_at: null, created_at: '12/04 18:20' },
-        { id: 'lr_2', staff_id: 'stf_nakagawa', start_date: '2026-12-10', end_date: '2026-12-10', leave_type: 'am', reason: '午前私用（半休0.5・自己承認テスト）', status: 'pending', reviewed_by: null, reviewed_at: null, created_at: '12/05 08:30' },
-        { id: 'lr_3', staff_id: 'stf_3', start_date: TODAY, end_date: TODAY, leave_type: 'full', reason: '体調不良（発熱）', status: 'approved', reviewed_by: 'stf_nishimura', reviewed_at: '12/05 07:45', created_at: '12/05 07:30' },
+        { id: 'lr_2', staff_id: 'stf_admin2', start_date: '2026-12-10', end_date: '2026-12-10', leave_type: 'am', reason: '午前私用（半休0.5・自己承認テスト）', status: 'pending', reviewed_by: null, reviewed_at: null, created_at: '12/05 08:30' },
+        { id: 'lr_3', staff_id: 'stf_3', start_date: TODAY, end_date: TODAY, leave_type: 'full', reason: '体調不良（発熱）', status: 'approved', reviewed_by: 'stf_admin1', reviewed_at: '12/05 07:45', created_at: '12/05 07:30' },
       ],
       clients: [
         { id: 'cli_1', name: '山田 太郎', area_tag: '本町', address: '大阪市中央区本町2-1-5', phone: '06-6000-1111', notes: 'マンション北側コインP利用。オートロック #1204。胃ろう・車椅子移動あり。' },
@@ -315,19 +353,19 @@
         { id: 'tsk_w0', client_id: 'cli_1', staff_id: 'stf_1', previous_staff_id: null, visit_date: '2026-12-01', start_time: '10:00', end_time: '16:00', care_content: '身体介護・食事介助・見守り', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
         { id: 'tsk_w2', client_id: 'cli_3', staff_id: 'stf_3', previous_staff_id: null, visit_date: '2026-12-02', start_time: '13:00', end_time: '21:00', care_content: '食事介助・体位変換・見守り', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
         { id: 'tsk_w1', client_id: 'cli_2', staff_id: 'stf_1', previous_staff_id: null, visit_date: '2026-12-03', start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・家事援助', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
-        { id: 'tsk_ext', client_id: 'cli_6', staff_id: 'stf_nakagawa', previous_staff_id: null, visit_date: '2026-12-03', start_time: '15:00', end_time: '23:00', care_content: '【北大阪事業所へ応援】夕方ケア・就寝準備', is_external_support: true, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_ext', client_id: 'cli_6', staff_id: 'stf_admin2', previous_staff_id: null, visit_date: '2026-12-03', start_time: '15:00', end_time: '23:00', care_content: '【北大阪事業所へ応援】夕方ケア・就寝準備', is_external_support: true, status: 'completed', cancel_reason: '', is_modified: false },
         { id: 'tsk_y1', client_id: 'cli_4', staff_id: 'stf_2', previous_staff_id: null, visit_date: YESTERDAY, start_time: '15:00', end_time: '23:00', care_content: '夕方ケア・夕食介助・就寝準備（完了押し忘れテスト）', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
         { id: 'tsk_y2', client_id: 'cli_5', staff_id: 'stf_1', previous_staff_id: null, visit_date: YESTERDAY, start_time: '22:00', end_time: '09:00', care_content: '夜間見守り・体位変換・排泄介助・モーニングケア', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
-        { id: 'tsk_y3', client_id: 'cli_1', staff_id: 'stf_nishimura', previous_staff_id: null, visit_date: YESTERDAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・食事介助・外出同行', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
-        { id: 'tsk_1', client_id: 'cli_1', staff_id: 'stf_nishimura', previous_staff_id: null, visit_date: TODAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・昼食介助・外出同行・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
-        { id: 'tsk_2', client_id: 'cli_2', staff_id: 'stf_nakagawa', previous_staff_id: null, visit_date: TODAY, start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・家事援助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_y3', client_id: 'cli_1', staff_id: 'stf_admin1', previous_staff_id: null, visit_date: YESTERDAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・食事介助・外出同行', is_external_support: false, status: 'completed', cancel_reason: '', is_modified: false },
+        { id: 'tsk_1', client_id: 'cli_1', staff_id: 'stf_admin1', previous_staff_id: null, visit_date: TODAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・昼食介助・外出同行・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_2', client_id: 'cli_2', staff_id: 'stf_admin2', previous_staff_id: null, visit_date: TODAY, start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・家事援助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
         { id: 'tsk_3', client_id: 'cli_3', staff_id: 'stf_1', previous_staff_id: null, visit_date: TODAY, start_time: '13:00', end_time: '21:00', care_content: '食事介助・体位変換・排泄介助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
         { id: 'tsk_4', client_id: 'cli_4', staff_id: 'stf_2', previous_staff_id: null, visit_date: TODAY, start_time: '15:00', end_time: '23:00', care_content: '夕方ケア・夕食介助・就寝準備・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
-        { id: 'tsk_c1', client_id: 'cli_6', staff_id: 'stf_nakagawa', previous_staff_id: null, visit_date: TODAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・外出同行', is_external_support: false, status: 'cancelled', cancel_reason: '他事業所へ支援依頼', is_modified: false },
+        { id: 'tsk_c1', client_id: 'cli_6', staff_id: 'stf_admin2', previous_staff_id: null, visit_date: TODAY, start_time: '10:00', end_time: '16:00', care_content: '身体介護・外出同行', is_external_support: false, status: 'cancelled', cancel_reason: '他事業所へ支援依頼', is_modified: false },
         { id: 'tsk_10', client_id: 'cli_5', staff_id: null, previous_staff_id: 'stf_3', visit_date: TODAY, start_time: '22:00', end_time: '09:00', care_content: '夜間見守り・体位変換・モーニングケア', is_external_support: false, status: 'unassigned', cancel_reason: '', is_modified: true },
         { id: 'tsk_11', client_id: 'cli_6', staff_id: null, previous_staff_id: 'stf_3', visit_date: TODAY, start_time: '12:00', end_time: '18:00', care_content: '身体介護・家事援助・見守り', is_external_support: false, status: 'unassigned', cancel_reason: '', is_modified: true },
         { id: 'tsk_w3', client_id: 'cli_5', staff_id: 'stf_1', previous_staff_id: null, visit_date: '2026-12-06', start_time: '22:00', end_time: '09:00', care_content: '夜間見守り・体位変換・モーニングケア', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
-        { id: 'tsk_w4', client_id: 'cli_2', staff_id: 'stf_nishimura', previous_staff_id: null, visit_date: '2026-12-06', start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
+        { id: 'tsk_w4', client_id: 'cli_2', staff_id: 'stf_admin1', previous_staff_id: null, visit_date: '2026-12-06', start_time: '12:00', end_time: '18:00', care_content: '身体介護・入浴介助・見守り', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
         { id: 'tsk_nw1', client_id: 'cli_3', staff_id: 'stf_2', previous_staff_id: null, visit_date: '2026-12-08', start_time: '13:00', end_time: '21:00', care_content: '食事介助・体位変換（休み承認テスト用）', is_external_support: false, status: 'assigned', cancel_reason: '', is_modified: false },
       ],
     });
@@ -1015,13 +1053,13 @@
         return `
           <div class="pc-shell flex-col items-center justify-center p-10 text-center gap-4">
             <div class="text-4xl">💻</div>
-            <div class="font-bold text-base">PC管理画面は管理者（西村・中川）向けの画面です</div>
+            <div class="font-bold text-base">PC管理画面は管理者（佐藤・木村）向けの画面です</div>
             <div class="text-xs text-[var(--muted-foreground)] max-w-md">
               一般スタッフ（${escapeHtml(u.name)}）は主に「📱 スマホ画面」から予定閲覧・訪問完了・休み申請を行います。<br/>
               PC管理画面を確認するには管理者に切り替えてください。
             </div>
             <div class="flex gap-2">
-              <button onclick="switchUser('stf_nishimura')" class="chip-btn px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">管理者「西村」でPC画面を見る</button>
+              <button onclick="switchUser('stf_admin1')" class="chip-btn px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">管理者「佐藤 健一」でPC画面を見る</button>
               <button onclick="setDeviceMode('mobile')" class="chip-btn px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs font-bold">📱 ${escapeHtml(u.name)}のスマホ画面へ</button>
             </div>
           </div>
@@ -1469,7 +1507,7 @@
             ${bodyHtml}
           </main>
 
-          <nav class="bg-[var(--card)] border-t border-[var(--border)] px-1 py-1.5 flex items-center justify-around shrink-0">
+          <nav class="mobile-bottom-nav bg-[var(--card)] border-t border-[var(--border)] px-1 pt-1.5 flex items-center justify-around shrink-0">
             ${navItems.map(it => {
               const active = state.activeTab === it.id;
               return `
@@ -1762,9 +1800,76 @@
       `;
     }
 
+    function layoutTimelineSegments(segments, pxPerMin) {
+      if (!segments.length) return { laidOut: [], maxCols: 1 };
+      const minDurMin = Math.ceil(56 / pxPerMin);
+      const items = segments.map((seg, i) => ({
+        ...seg,
+        _idx: i,
+        effEndMin: Math.max(seg.endMin, seg.startMin + minDurMin),
+        col: 0,
+        totalCols: 1,
+        colSpan: 1,
+      }));
+      items.sort((a, b) => (a.startMin - b.startMin) || ((b.effEndMin - b.startMin) - (a.effEndMin - a.startMin)));
+
+      const clusters = [];
+      let curCluster = [];
+      let clusterEnd = -1;
+      items.forEach(item => {
+        if (curCluster.length === 0 || item.startMin < clusterEnd) {
+          curCluster.push(item);
+          clusterEnd = Math.max(clusterEnd, item.effEndMin);
+        } else {
+          clusters.push(curCluster);
+          curCluster = [item];
+          clusterEnd = item.effEndMin;
+        }
+      });
+      if (curCluster.length) clusters.push(curCluster);
+
+      let maxCols = 1;
+      clusters.forEach(cluster => {
+        const colEnds = [];
+        cluster.forEach(item => {
+          let assigned = -1;
+          for (let c = 0; c < colEnds.length; c++) {
+            if (colEnds[c] <= item.startMin) {
+              assigned = c;
+              break;
+            }
+          }
+          if (assigned === -1) {
+            assigned = colEnds.length;
+            colEnds.push(item.effEndMin);
+          } else {
+            colEnds[assigned] = item.effEndMin;
+          }
+          item.col = assigned;
+        });
+        const totalCols = colEnds.length;
+        maxCols = Math.max(maxCols, totalCols);
+        cluster.forEach(item => {
+          item.totalCols = totalCols;
+          let span = 1;
+          for (let c = item.col + 1; c < totalCols; c++) {
+            const blocked = cluster.some(o => o.col === c && o.startMin < item.effEndMin && item.startMin < o.effEndMin);
+            if (blocked) break;
+            span++;
+          }
+          item.colSpan = span;
+        });
+      });
+
+      return { laidOut: items, maxCols };
+    }
+
     function renderTimelineView(targetStaffId, isAdminMode) {
       const prevIso = addDaysIso(state.selectedDate, -1);
-      const matchStaff = (t) => targetStaffId ? t.staff_id === targetStaffId : (isAdminMode ? true : false);
+      const matchStaff = (t) => {
+        if (isAdminMode && state.staffFilter === 'unassigned') return !t.staff_id;
+        return targetStaffId ? t.staff_id === targetStaffId : (isAdminMode ? true : false);
+      };
       const todayStarts = state.tasks.filter(t => t.visit_date === state.selectedDate && matchStaff(t));
       const carryOvers = state.tasks.filter(t => t.visit_date === prevIso && matchStaff(t) && isOvernight(t.start_time, t.end_time));
 
@@ -1775,13 +1880,18 @@
         segments.push({ task: t, startMin: toMin(t.start_time), endMin: ov ? 1440 : toMin(t.end_time), label: ov ? `${t.start_time}〜翌${t.end_time}（翌日継続 ↓）` : `${t.start_time}〜${t.end_time}` });
       });
 
+      let axisHtml = '';
       let rowsHtml = '';
       for (let h = 0; h < 24; h++) {
-        rowsHtml += `<div class="timeline-hour-row"><span class="absolute -top-2 left-1 text-[10px] font-mono text-[var(--muted-foreground)] w-10 text-right pr-1.5">${String(h).padStart(2,'0')}:00</span><div class="timeline-half-line"></div></div>`;
+        axisHtml += `<div class="timeline-axis-hour"><span class="absolute top-0.5 right-1.5 text-[10px] font-mono text-[var(--muted-foreground)]">${String(h).padStart(2,'0')}:00</span></div>`;
+        rowsHtml += `<div class="timeline-hour-row"><div class="timeline-half-line"></div></div>`;
       }
 
       const pxPerMin = PX_PER_HOUR / 60;
-      const blocksHtml = segments.map((seg, idx) => {
+      const { laidOut, maxCols } = layoutTimelineSegments(segments, pxPerMin);
+      const canvasMinWidth = maxCols >= 3 ? maxCols * 144 : 0;
+
+      const blocksHtml = laidOut.map(seg => {
         const t = seg.task;
         const cli = getClient(t.client_id);
         const st = t.staff_id ? getStaff(t.staff_id) : null;
@@ -1791,38 +1901,43 @@
         const done = t.status === 'completed';
         const can = t.status === 'cancelled';
         const dur = formatHours(durationMinutes(t.start_time, t.end_time));
-        const leftPx = isAdminMode && !targetStaffId ? 54 + (idx % 2) * 14 : 54;
+        const leftPct = (seg.col / seg.totalCols) * 100;
+        const widthPct = (seg.colSpan / seg.totalCols) * 100;
+        const isCompact = seg.totalCols >= 2;
+        const accentColor = can ? 'var(--muted-foreground)' : st ? st.color : 'var(--error)';
 
         return `
-          <div style="top:${top}px; height:${height}px; left:${leftPx}px; right:6px;" class="absolute z-20 rounded-xl p-2 border shadow-sm overflow-hidden flex flex-col justify-between ${
-            can ? 'bg-[var(--background)] border-dashed border-[var(--border)] opacity-65' : done ? 'bg-[var(--card)] border-[var(--border)] opacity-85' : 'bg-[var(--card)] border-l-4 border-[var(--primary)]'
+          <div style="top:${top}px; height:${height}px; left:calc(${leftPct.toFixed(4)}% + 2px); width:calc(${widthPct.toFixed(4)}% - 4px); border-left:4px solid ${accentColor};" class="absolute z-20 rounded-xl ${isCompact ? 'p-1.5' : 'p-2'} border shadow-sm overflow-hidden flex flex-col justify-between ${
+            can ? 'bg-[var(--background)] border-dashed border-[var(--border)] opacity-70' : done ? 'bg-[var(--card)] border-[var(--border)] opacity-85' : 'bg-[var(--card)] border-[var(--border)]'
           }">
-            <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start justify-between gap-1 min-w-0">
               <div class="min-w-0 cursor-pointer flex-1" onclick="${isAdminMode ? `openAssignSheet('${t.id}')` : `openClientMemoModal('${cli.id}')`}">
-                <div class="flex items-center gap-1 flex-wrap">
-                  <span class="text-[11px] font-mono font-bold">${escapeHtml(seg.label)}</span>
-                  <span class="text-[10px] font-mono text-[var(--muted-foreground)]">(${dur})</span>
-                  ${isAdminMode && st ? `<span class="text-[9px] px-1.5 rounded-full text-white font-bold" style="background:${st.color}">${escapeHtml(st.name)}</span>` : ''}
-                  ${isAdminMode && !st ? `<span class="text-[9px] px-1.5 rounded-full bg-[var(--error)] text-white font-bold">未割当</span>` : ''}
+                <div class="flex items-center gap-1 flex-wrap leading-tight">
+                  <span class="${isCompact ? 'text-[10px]' : 'text-[11px]'} font-mono font-bold">${escapeHtml(seg.label)}</span>
+                  <span class="text-[9px] font-mono text-[var(--muted-foreground)]">(${dur})</span>
                 </div>
-                <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
-                  <span class="text-xs font-bold ${(done||can) ? 'line-through text-[var(--muted-foreground)]' : ''}">${escapeHtml(cli.name)} 様</span>
-                  <span class="text-[10px] px-1.5 rounded bg-[var(--background)] border border-[var(--border)]">${escapeHtml(cli.area_tag)}</span>
+                <div class="flex items-center gap-1 flex-wrap mt-0.5">
+                  ${isAdminMode && st ? `<span class="text-[9px] px-1.5 py-0.2 rounded-full text-white font-bold" style="background:${st.color}">${escapeHtml(st.name.split(' ')[0])}</span>` : ''}
+                  ${isAdminMode && !st ? `<span class="text-[9px] px-1.5 py-0.2 rounded-full bg-[var(--error)] text-white font-bold">未割当</span>` : ''}
+                  <span class="${isCompact ? 'text-[11px]' : 'text-xs'} font-bold truncate ${(done||can) ? 'line-through text-[var(--muted-foreground)]' : ''}">${escapeHtml(cli.name)} 様</span>
+                </div>
+                <div class="flex items-center gap-1 flex-wrap mt-0.5">
+                  <span class="text-[9px] px-1 rounded bg-[var(--background)] border border-[var(--border)]">${escapeHtml(cli.area_tag)}</span>
                   ${can ? `<span class="text-[9px] px-1 rounded bg-[var(--muted-foreground)] text-white">キャンセル</span>` : ''}
                   ${t.is_external_support ? `<span class="text-[9px] px-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">他事業所支援</span>` : ''}
                 </div>
               </div>
               ${(isOwn || isAdminMode) && !can ? `
-                <button onclick="toggleTaskComplete('${t.id}')" class="chip-btn shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold ${done ? 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]' : 'bg-[var(--success)] text-white'}">${done ? '済' : '完了'}</button>
+                <button onclick="toggleTaskComplete('${t.id}')" class="chip-btn shrink-0 ${isCompact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-1 text-[10px]'} rounded-lg font-bold ${done ? 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]' : 'bg-[var(--success)] text-white'}">${done ? '済' : '完了'}</button>
               ` : ''}
             </div>
-            <div class="text-[10px] text-[var(--muted-foreground)] truncate">${isAdminMode ? 'タップで担当変更' : `📍 ${escapeHtml(cli.address)}（タップでメモ）`}</div>
+            <div class="text-[9px] text-[var(--muted-foreground)] truncate">${isAdminMode ? 'タップで担当変更' : `📍 ${escapeHtml(cli.address)}（タップでメモ）`}</div>
           </div>
         `;
       }).join('');
 
       const nowLine = state.selectedDate === TODAY ? `
-        <div style="top:${Math.round(CURRENT_TIME_MIN * pxPerMin)}px; left:48px; right:0;" class="absolute z-30 flex items-center pointer-events-none">
+        <div style="top:${Math.round(CURRENT_TIME_MIN * pxPerMin)}px; left:0; right:0;" class="absolute z-30 flex items-center pointer-events-none">
           <span class="w-2.5 h-2.5 rounded-full bg-[var(--error)] -ml-1"></span>
           <div class="flex-1 h-[2px] bg-[var(--error)]"></div>
           <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--error)] text-white mr-1">現在 11:20</span>
@@ -1831,16 +1946,21 @@
 
       return `
         ${!isAdminMode ? renderMobileDateNav() : renderAdminStaffFilterBar()}
-        <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)] px-1">
-          <span>0:00〜24:00（日跨ぎ夜勤対応）</span>
+        <div class="flex items-center justify-between gap-1 text-[11px] text-[var(--muted-foreground)] px-1 flex-wrap">
+          <span>0:00〜24:00（重なり回避表示）${maxCols >= 3 ? ` <strong class="text-[var(--primary)]">↔ 横スクロール可(${maxCols}列)</strong>` : ''}</span>
           <div class="flex gap-1">
             <button onclick="scrollTimelineTo(0)" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">0:00</button>
             <button onclick="scrollTimelineTo(10)" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">日中</button>
             <button onclick="scrollTimelineTo(18)" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">夜間</button>
           </div>
         </div>
-        <div id="timeline-scroll-box" class="h-[430px] scroll-thin rounded-2xl bg-[var(--card)] border border-[var(--border)] relative">
-          <div class="timeline-grid">${rowsHtml}${nowLine}${blocksHtml}</div>
+        <div id="timeline-scroll-box" class="h-[430px] timeline-scroll rounded-2xl bg-[var(--card)] border border-[var(--border)] relative">
+          <div class="timeline-grid">
+            <div class="timeline-axis">${axisHtml}</div>
+            <div class="timeline-canvas" ${canvasMinWidth ? `style="min-width:${canvasMinWidth}px;"` : ''}>
+              ${rowsHtml}${nowLine}${blocksHtml}
+            </div>
+          </div>
         </div>
       `;
     }
